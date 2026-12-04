@@ -92,6 +92,97 @@ class PreprocessSingleImagePlacementTest(unittest.TestCase):
         )
 
 
+class ImageIdTokenizer(Tokenizer):
+    slice_start = "<slice>"
+    slice_end = "</slice>"
+    im_id_start = "<image_id>"
+    im_id_end = "</image_id>"
+
+
+class PreprocessImageIdTest(unittest.TestCase):
+    """Every image gets an <image_id> prefix, as in the HF image processor."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dataset = load_dataset_module()
+
+    def preprocess_and_capture(self, images, content, slice_config):
+        captured = {}
+
+        def capture_conversation_to_ids(updated_conversations, *args):
+            captured["content"] = updated_conversations[0]["content"]
+            return {
+                "input_ids": [],
+                "position_ids": [],
+                "target": [],
+                "image_bound": [],
+            }
+
+        conversations = [
+            {"role": "user", "content": content},
+            {"role": "assistant", "content": "ok"},
+        ]
+        with patch.object(
+            self.dataset, "conversation_to_ids", capture_conversation_to_ids
+        ):
+            self.dataset.preprocess(
+                images,
+                conversations,
+                ImageIdTokenizer(),
+                transform=lambda image: image,
+                query_nums=1,
+                slice_config=slice_config,
+                llm_type="qwen",
+            )
+        return captured["content"]
+
+    def test_unsliced_image_gets_image_id(self):
+        from PIL import Image
+
+        content = self.preprocess_and_capture(
+            {"<image>": Image.new("RGB", (28, 28))},
+            "<image>hi",
+            {"patch_size": 14, "max_slice_nums": 9, "scale_resolution": 28},
+        )
+
+        self.assertEqual(content, "<image_id>0</image_id><im_start><unk><im_end>hi")
+
+    def test_image_ids_count_every_image(self):
+        from PIL import Image
+
+        content = self.preprocess_and_capture(
+            {
+                "<image_00>": Image.new("RGB", (28, 28)),
+                "<image_01>": Image.new("RGB", (56, 28)),
+            },
+            "<image_00><image_01>hi",
+            {"patch_size": 14, "max_slice_nums": 9, "scale_resolution": 28},
+        )
+
+        self.assertIn("<image_id>0</image_id><im_start><unk><im_end>", content)
+        self.assertIn(
+            "<image_id>1</image_id><im_start><unk><im_end>"
+            "<slice><unk></slice><slice><unk></slice>",
+            content,
+        )
+
+    def test_image_ids_without_slice_config(self):
+        from PIL import Image
+
+        content = self.preprocess_and_capture(
+            {
+                "<image_00>": Image.new("RGB", (28, 28)),
+                "<image_01>": Image.new("RGB", (28, 28)),
+            },
+            "<image_00><image_01>hi",
+            None,
+        )
+
+        self.assertIn("<image_id>0</image_id><im_start><unk><im_end>", content)
+        self.assertIn("<image_id>1</image_id><im_start><unk><im_end>", content)
+        self.assertEqual(content.count("<image_id>"), 2)
+
+
 class MiniCPMTokenizer:
     eos_token = "</s>"
     eos_id = 2

@@ -343,6 +343,12 @@ def preprocess(
     images = []
     image_id_cnt = 0 
     for img_name, image in images_dict.items():
+        # Like the HF image processor (get_slice_image_placeholder), every image gets
+        # its <image_id> prefix, whether or not it is sliced.
+        image_placeholder = default_image_placeholder
+        if use_image_id:
+            image_placeholder = f'{tokenizer.im_id_start}{image_id_cnt}{tokenizer.im_id_end}' + image_placeholder
+            image_id_cnt += 1
         if slice_config:
             source_image, patches, best_grid = slice_image(
                 image,
@@ -351,25 +357,15 @@ def preprocess(
                 slice_config["patch_size"],
             )
             images.append(source_image)
-            image_placeholder = default_image_placeholder
             if len(patches) > 0:
                 for i in range(len(patches)):
                     for j in range(len(patches[0])):
                         images.append(patches[i][j])
-                if use_image_id:
-                    image_placeholder = f'{tokenizer.im_id_start}{image_id_cnt}{tokenizer.im_id_end}' + image_placeholder
-                    image_id_cnt += 1
                 image_placeholder += get_grid_placeholder(
                     tokenizer, best_grid, query_nums, new_schema = new_schema)
-            image_placeholder_dict[img_name] = image_placeholder
         else:
             images.append(image)
-            if use_image_id:
-                image_placeholder = f'{tokenizer.im_id_start}{image_id_cnt}{tokenizer.im_id_end}' + image_placeholder
-                image_id_cnt += 1
-            else:
-                image_placeholder = default_image_placeholder
-            image_placeholder_dict[img_name] = image_placeholder
+        image_placeholder_dict[img_name] = image_placeholder
     
     images = [transform(i) for i in images]
     
