@@ -415,6 +415,7 @@ def main():
                     rerun_results = rerun_failed_samples(
                         client, args.output, failed_indices,
                         data_dir=args.data_dir,
+                        annotation_path=args.annotation,
                     )
                 finally:
                     client.close()
