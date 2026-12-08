@@ -40,19 +40,32 @@ def find_failed(output_json: str) -> List[int]:
     return failed
 
 
-def load_sample_by_video_id(
-    video_id: str,
+def load_sample_for_annotation(
+    annotation: Dict[str, Any],
     annotation_path: str = ANNOTATION_PATH,
 ) -> Dict[str, Any]:
-    """从 JSONL 中找到指定 video_id 的样本。"""
+    """
+    从 JSONL 中找到与 output 里这条 annotation 对应的样本。
+
+    Daily-Omni 中同一个 video_id 下有多道题，所以只按 video_id 匹配会拿到该视频的
+    第一道题；这里按 video_id + question（以及 choices，若有）精确匹配。
+    """
+    video_id = annotation.get("video_id")
+    question = annotation.get("question")
+    choices = annotation.get("choices")
     with open(annotation_path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
             sample = json.loads(line)
-            if sample.get("video_id") == video_id:
-                return sample
+            if sample.get("video_id") != video_id:
+                continue
+            if sample.get("question") != question:
+                continue
+            if choices and sample.get("choices") != choices:
+                continue
+            return sample
     return {}
 
 
@@ -61,6 +74,7 @@ def rerun_failed_samples(
     output_json: str,
     failed_indices: List[int],
     data_dir: str = DATASET_DIR,
+    annotation_path: str = ANNOTATION_PATH,
 ) -> Dict[int, str]:
     """重跑指定索引的样本，返回 {index: prediction}。"""
     with open(output_json, "r", encoding="utf-8") as f:
@@ -74,9 +88,12 @@ def rerun_failed_samples(
         annotation = pred.get("annotation", {})
         video_id = annotation.get("video_id", "?")
 
-        sample = load_sample_by_video_id(video_id)
+        sample = load_sample_for_annotation(annotation, annotation_path)
         if not sample:
-            logger.error(f"Sample not found for video_id={video_id}")
+            logger.error(
+                f"Sample not found for video_id={video_id}, "
+                f"question={annotation.get('question', '')!r}"
+            )
             results[idx] = ""
             continue
 
@@ -138,6 +155,7 @@ def main():
     parser.add_argument("--gpu", type=int, default=0)
     parser.add_argument("--output-json", default="output/output_daily_omni_cpp.json")
     parser.add_argument("--data-dir", default=DATASET_DIR)
+    parser.add_argument("--annotation", default=ANNOTATION_PATH, help="Path to JSONL annotation file")
     args = parser.parse_args()
 
     logger.info(f"Scanning {args.output_json} for invalid predictions...")
@@ -154,7 +172,10 @@ def main():
         raise RuntimeError("CLI failed to start")
 
     try:
-        results = rerun_failed_samples(client, args.output_json, failed_indices, data_dir=args.data_dir)
+        results = rerun_failed_samples(
+            client, args.output_json, failed_indices,
+            data_dir=args.data_dir, annotation_path=args.annotation,
+        )
     finally:
         client.close()
 
