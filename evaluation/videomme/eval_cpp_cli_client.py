@@ -117,6 +117,9 @@ class OmniCliClient:
             text=True, bufsize=1,
             preexec_fn=os.setsid,
         )
+        self._stdout_fd = self.proc.stdout.fileno()
+        self._rbuf = b""
+        self._req_seq = 0
 
     # ---------------- 底层协议 ----------------
 
@@ -127,27 +130,35 @@ class OmniCliClient:
         self.proc.stdin.flush()
 
     def _read_json(self, timeout: float) -> Optional[dict]:
-        """读一行协议 JSON。超时或 EOF 返回 None（非 JSON 行会被跳过）。"""
+        """读一行协议 JSON。超时或 EOF 返回 None（非 JSON 行会被跳过）。
+
+        直接对 stdout 的 fd 做 os.read 并自己按行切分：若用 TextIOWrapper.readline，
+        一次底层读取可能把多行读进 Python 内部缓冲，之后 select 看不到这些数据，
+        已到达的结果会被误判为超时。
+        """
         deadline = time.time() + timeout
         while True:
+            while b"\n" in self._rbuf:
+                raw, self._rbuf = self._rbuf.split(b"\n", 1)
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue  # 理论上不该出现，稳妥起见跳过非协议行
+                if isinstance(obj, dict) and "type" in obj:
+                    return obj
             remaining = deadline - time.time()
             if remaining <= 0:
                 return None
-            rlist, _, _ = select.select([self.proc.stdout], [], [], remaining)
+            rlist, _, _ = select.select([self._stdout_fd], [], [], remaining)
             if not rlist:
                 return None
-            line = self.proc.stdout.readline()
-            if line == "":  # EOF：进程结束
+            chunk = os.read(self._stdout_fd, 65536)
+            if not chunk:  # EOF：进程结束
                 return None
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue  # 理论上不该出现，稳妥起见跳过非协议行
-            if isinstance(obj, dict) and "type" in obj:
-                return obj
+            self._rbuf += chunk
 
     # ---------------- 生命周期 ----------------
 
@@ -186,18 +197,30 @@ class OmniCliClient:
 
         对应原 HTTP 客户端的 reset + prefill_all_frames + prefill_text + decode 一条链。
         """
+        # 每个请求用唯一 id：超时后 CLI 仍会把上一题的结果写回管道，
+        # 必须按 id 丢弃这些过期结果，否则后续每一题都会拿到前一题的答案。
+        self._req_seq += 1
+        req_id = f"{qid}#{self._req_seq}"
         req = {
             "type": "infer",
-            "id": qid,
+            "id": req_id,
             "frames": frame_paths,
             "prompt": prompt,
             "max_slice_nums": self.max_slice_nums if max_slice_nums is None else max_slice_nums,
             "n_predict": self.n_predict if n_predict is None else n_predict,
         }
         self._send(req)
-        obj = self._read_json(timeout=timeout)
-        if obj is None:
-            raise RuntimeError(f"[GPU {self.gpu_id}] infer 超时或进程退出 (qid={qid})")
+        deadline = time.time() + timeout
+        while True:
+            obj = self._read_json(timeout=max(0.0, deadline - time.time()))
+            if obj is None:
+                raise RuntimeError(f"[GPU {self.gpu_id}] infer 超时或进程退出 (qid={qid})")
+            if obj.get("type") == "result" and obj.get("id") != req_id:
+                logger.warning(
+                    f"[GPU {self.gpu_id}] 丢弃过期结果 id={obj.get('id')!r}（等待 {req_id!r}）"
+                )
+                continue
+            break
         if obj.get("type") != "result":
             raise RuntimeError(f"[GPU {self.gpu_id}] 非预期响应: {obj}")
         if not obj.get("ok", False):
