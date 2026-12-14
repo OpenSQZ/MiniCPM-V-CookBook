@@ -112,19 +112,22 @@ def _truncate_repetitive_suffix(text: str) -> str:
     if len(words) < 18:
         return text
 
+    # Only a degenerate decoding loop is cut: the text must END in a run of at
+    # least three back-to-back copies of the same 6..64-word window (the last
+    # copy may be partial, as generation usually stops mid-phrase at the token
+    # limit). Repeated phrases followed by other content, such as dot leaders
+    # in a table of contents or runs of zeros in a data row, are real text.
     normalized = [match.group(0).lower() for match in words]
+    n = len(normalized)
     earliest_cut = len(text)
-    max_window = min(64, len(words) // 3)
+    max_window = min(64, n // 3)
     for window in range(6, max_window + 1):
-        limit = len(words) - (window * 3) + 1
-        for start in range(limit):
-            first = normalized[start : start + window]
-            if (
-                first == normalized[start + window : start + (window * 2)]
-                and first == normalized[start + (window * 2) : start + (window * 3)]
-            ):
-                earliest_cut = min(earliest_cut, words[start].start())
-                break
+        start = n - window
+        while start > 0 and normalized[start - 1] == normalized[start - 1 + window]:
+            start -= 1
+        # words[start:] is periodic with period `window`.
+        if n - start >= window * 3:
+            earliest_cut = min(earliest_cut, words[start].start())
 
     if earliest_cut < len(text):
         return text[:earliest_cut].rstrip()
