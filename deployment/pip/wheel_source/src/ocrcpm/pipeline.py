@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -157,6 +158,43 @@ def _normalize_and_dedupe_blocks(blocks: List[Dict]) -> List[Dict]:
         seen.add(key)
         out.append(item)
     return out
+
+
+_RESUME_ENGINE_KEYS = ("type", "model_name", "model_path", "mmproj_path")
+
+
+def _page_resume_key(layout_path: Path, crop_dir: Path, blocks: List[Dict], prompt_map: Dict, cfg: Dict) -> str:
+    """Fingerprint of everything that determines a page's OCR output.
+
+    A previous result is reused only when its key matches, so re-running a run
+    dir after the input pages, crops, prompts, decode/mm settings or the model
+    changed does not hand back markdown produced from the old inputs.
+    """
+    h = hashlib.sha256()
+    h.update(layout_path.read_bytes() if layout_path.exists() else b"")
+    for block in blocks:
+        crop_filename = block.get("crop_filename", "")
+        crop_path = crop_dir / crop_filename if crop_filename else None
+        h.update(b"\0" + crop_filename.encode("utf-8") + b"\0")
+        if crop_path is not None and crop_path.exists():
+            h.update(crop_path.read_bytes())
+    settings = {
+        "prompt_map": prompt_map,
+        "decode": cfg.get("decode", {}),
+        "mm": cfg.get("mm", {}),
+        "engine": {k: cfg.get("engine", {}).get(k) for k in _RESUME_ENGINE_KEYS},
+    }
+    h.update(json.dumps(settings, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8"))
+    return h.hexdigest()
+
+
+def _can_reuse_page_result(md_path: Path, json_path: Path, resume_key: str) -> bool:
+    """A finished page is reused only if it completed without failed blocks
+    and was produced from the same inputs; anything else is inferred again."""
+    if not (md_path.exists() and json_path.exists()):
+        return False
+    previous = read_json(json_path, default={}) or {}
+    return previous.get("status") == "ok" and previous.get("resume_key") == resume_key
 
 
 def _load_manifest_filter(manifest_path: str) -> set[str]:
@@ -628,8 +666,9 @@ def infer_run(cfg: Dict) -> Dict:
                 layout = read_json(layout_path, default={}) or {}
                 blocks = layout.get("blocks", [])
                 layout_stage_sec = time.time() - layout_t0
+                resume_key = _page_resume_key(layout_path, crop_dir, blocks, prompt_map, cfg)
 
-                if md_path.exists() and json_path.exists():
+                if _can_reuse_page_result(md_path, json_path, resume_key):
                     row = {
                         "image_id": image_id,
                         "status": "ok",
@@ -796,6 +835,7 @@ def infer_run(cfg: Dict) -> Dict:
 
                 ensure_dir(md_path.parent)
                 ensure_dir(json_path.parent)
+                status = "ok" if num_failed_blocks == 0 else "partial_failed"
                 md_path.write_text(markdown, encoding="utf-8")
                 result_obj = {
                     "image_id": image_id,
@@ -805,10 +845,12 @@ def infer_run(cfg: Dict) -> Dict:
                     "crop_blocks": final_blocks,
                     "markdown": markdown,
                     "result_stage": "infer_final",
+                    "status": status,
+                    "num_failed_blocks": num_failed_blocks,
+                    "resume_key": resume_key,
                 }
                 write_json(json_path, result_obj)
 
-                status = "ok" if num_failed_blocks == 0 else "partial_failed"
                 row = {
                     "image_id": image_id,
                     "status": status,
