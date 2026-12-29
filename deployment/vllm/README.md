@@ -8,6 +8,7 @@ This directory contains vLLM deployment guides for different MiniCPM versions. U
 
 | Version | English | 中文 |
 | :--- | :---: | :---: |
+| **MiniCPM-o 5.5** *(latest, also has vLLM-Omni realtime)* | [Guide](./minicpm-o5_5_vllm.md) · [vLLM-Omni](./minicpm-o5_5_vllm_omni.md) | [指南](./minicpm-o5_5_vllm_zh.md) · [vLLM-Omni](./minicpm-o5_5_vllm_omni_zh.md) |
 | **MiniCPM-V 4.7** *(latest)* | [Guide](./minicpm-v4_7_vllm.md) | [指南](./minicpm-v4_7_vllm_zh.md) |
 | MiniCPM-V 4.6 | [Guide](./minicpm-v4_6_vllm.md) | [指南](./minicpm-v4_6_vllm_zh.md) |
 | MiniCPM-V 4.5 | [Guide](./minicpm-v4_5_vllm.md) | [指南](./minicpm-v4_5_vllm_zh.md) |

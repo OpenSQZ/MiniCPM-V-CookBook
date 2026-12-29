@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="no-transitions">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SGLang-Omni（Chat / 语音 / FC） — 视觉 / 语音 / 实时流多模态 AI 的实战手册。">
+<title>SGLang-Omni（Chat / 语音 / FC） — MiniCPM-V & o Cookbook</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../../assets/logos/openbmb.png">
+<link rel="stylesheet" id="hljs-light-css" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+<link rel="stylesheet" id="hljs-dark-css" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css" media="not all">
+<style>
+:root {
+  --primary: #3680ff;
+  --accent:  #1AC8DB;
+  --sidebar-w: 280px;
+  --bg: #fff;
+  --bg-elevated: #fff;
+  --bg-side: #fafbfc;
+  --bg-code: #f6f8fa;
+  --bg-stripe: #fafbfc;
+  --bg-hover: #ebeff3;
+  --c1: #24292f;
+  --c2: #57606a;
+  --c3: #8b949e;
+  --border: #d0d7de;
+  --border-soft: #eaecef;
+  --nav-active-bg: rgba(54, 128, 255, .08);
+  --nav-active-fg: var(--primary);
+  --link: var(--primary);
+  --warn-bg: #fff8c5;
+  --warn-bd: #d4a72c;
+  --note-bg: #ddf4ff;
+  --note-bd: #54aeff;
+  --tip-bg:  #dafbe1;
+  --tip-bd:  #1f883d;
+  --important-bg: #fbefff;
+  --important-bd: #8250df;
+  --logo-filter: none;
+  color-scheme: light;
+}
+
+/* Dark theme: applied when JS sets data-effective-theme="dark" on <html>.
+   The bootstrap script in <head> resolves the user's saved preference
+   ("auto" | "light" | "dark") and the system `prefers-color-scheme` into
+   that attribute before first paint, so the page never flashes white. */
+:root[data-effective-theme="dark"] {
+  --bg: #0d1117;
+  --bg-elevated: #161b22;
+  --bg-side: #161b22;
+  --bg-code: #161b22;
+  --bg-stripe: #11161d;
+  --bg-hover: #21262d;
+  --c1: #e6edf3;
+  --c2: #9aa4ae;
+  --c3: #6e7681;
+  --border: #30363d;
+  --border-soft: #21262d;
+  --nav-active-bg: rgba(88, 166, 255, .15);
+  --nav-active-fg: #58a6ff;
+  --link: #58a6ff;
+  --warn-bg: rgba(187, 128, 9, .15);
+  --warn-bd: #9e6a03;
+  --note-bg: rgba(56, 139, 253, .15);
+  --note-bd: #1f6feb;
+  --tip-bg: rgba(46, 160, 67, .15);
+  --tip-bd: #238636;
+  --important-bg: rgba(163, 113, 247, .15);
+  --important-bd: #8250df;
+  --logo-filter: brightness(.95);
+  color-scheme: dark;
+}
+
+/* Smooth crossfade when toggling. `html.no-transitions` is set briefly by JS
+   while applying the saved theme on first load, so the initial paint never
+   animates. */
+body, .topbar, .sidebar, .topbar-search input, .version-switcher select,
+article pre, article code, article th, article tr, article blockquote,
+article .admonition, .topbar-action-btn {
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease;
+}
+html.no-transitions, html.no-transitions * { transition: none !important; }
+
+/* Pagefind UI overrides — its built-in dark mode keys off prefers-color-scheme,
+   which doesn't honor our explicit toggle. Force its variables to match
+   whatever our effective theme is. */
+:root[data-effective-theme="light"] .pagefind-ui {
+  --pagefind-ui-primary: #3680ff;
+  --pagefind-ui-text: #24292f;
+  --pagefind-ui-background: #ffffff;
+  --pagefind-ui-border: #d0d7de;
+  --pagefind-ui-tag: #f6f8fa;
+}
+:root[data-effective-theme="dark"] .pagefind-ui {
+  --pagefind-ui-primary: #58a6ff;
+  --pagefind-ui-text: #e6edf3;
+  --pagefind-ui-background: #0d1117;
+  --pagefind-ui-border: #30363d;
+  --pagefind-ui-tag: #161b22;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
+               "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: var(--c1);
+  line-height: 1.65;
+  background: var(--bg);
+  font-size: 15px;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 100;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 20px; gap: 18px;
+}
+.topbar-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar-brand img { height: 30px; filter: var(--logo-filter); }
+.topbar-brand .brand-text { font-weight: 600; font-size: 15px; color: var(--c1); white-space: nowrap; }
+.topbar-search { flex: 1; max-width: 480px; position: relative; }
+.topbar-search input {
+  width: 100%; padding: 8px 12px 8px 34px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg-side);
+  outline: none; transition: border-color .15s;
+}
+.topbar-search input:focus { border-color: var(--primary); }
+.topbar-search::before {
+  content: "🔍"; position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  font-size: 13px; opacity: .5;
+}
+.topbar-actions { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.topbar-actions a { color: var(--c2); }
+.topbar-actions a:hover { color: var(--primary); }
+.topbar-toggle {
+  display: none; background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 10px; font-size: 16px; cursor: pointer; color: var(--c1);
+}
+
+/* Theme toggle button: cycles auto → light → dark and persists to localStorage. */
+.topbar-action-btn {
+  background: none; border: 1px solid transparent;
+  color: var(--c2); font: inherit; font-size: 14px; line-height: 1;
+  cursor: pointer; padding: 6px 10px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.topbar-action-btn:hover { color: var(--primary); background: var(--bg-hover); border-color: var(--border); }
+.theme-toggle-icon { font-size: 16px; line-height: 1; }
+.theme-toggle-label { font-size: 12px; color: var(--c2); }
+@media (max-width: 720px) {
+  .theme-toggle-label { display: none; }
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  position: fixed; top: 56px; left: 0; bottom: 0; width: var(--sidebar-w);
+  overflow-y: auto; background: var(--bg-side); border-right: 1px solid var(--border);
+  padding: 16px 0 32px;
+  transition: transform .25s;
+}
+.sidebar-header { padding: 4px 18px 14px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.sidebar-lang-switch {
+  display: inline-block; font-size: 12px; color: var(--primary);
+  text-decoration: none; padding: 3px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  transition: background .15s, border-color .15s;
+}
+.sidebar-lang-switch:hover { background: var(--nav-active-bg); border-color: var(--primary); text-decoration: none; }
+.sidebar-lang-switch::before { content: "🌐 "; opacity: .8; margin-right: 2px; }
+
+.version-switcher { padding: 0 18px 12px; }
+.version-switcher select {
+  width: 100%; padding: 7px 10px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-elevated); color: var(--c1);
+  cursor: pointer; outline: none;
+}
+.version-switcher .badge {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; font-size: 11px;
+  border-radius: 999px; background: var(--accent); color: #fff;
+  vertical-align: middle; font-weight: 600;
+}
+.nav-list { list-style: none; padding: 4px 12px; }
+.nav-list a { display: block; padding: 6px 12px; color: var(--c2); border-radius: 6px;
+              font-size: 14px; transition: background .15s, color .15s; }
+.nav-list a:hover { background: var(--bg-hover); color: var(--c1); text-decoration: none; }
+.nav-list a.active { background: var(--nav-active-bg); color: var(--nav-active-fg); font-weight: 600; }
+.nav-group { margin-top: 8px; }
+.nav-group-header {
+  padding: 6px 12px; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--c1); cursor: pointer;
+  user-select: none; display: flex; align-items: center; gap: 6px;
+  border-radius: 6px; transition: background .15s;
+}
+.nav-group-header:hover { background: var(--bg-hover); }
+.nav-group-header::before {
+  content: ""; width: 0; height: 0;
+  border-left: 5px solid var(--c2); border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  transition: transform .2s; transform: rotate(90deg);
+}
+.nav-group.collapsed .nav-group-header::before { transform: rotate(0); }
+.nav-group-children { list-style: none; margin: 2px 0 4px 22px; padding-left: 12px;
+                       border-left: 2px solid var(--border-soft);
+                       max-height: 800px; overflow: hidden;
+                       transition: max-height .25s ease, opacity .2s ease, padding .2s ease;
+                       opacity: 1; }
+.nav-group.collapsed .nav-group-children { max-height: 0; opacity: 0; }
+.nav-group-children a { font-size: 13px; padding: 4px 10px; }
+
+.sidebar-section-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--c3); padding: 14px 18px 4px;
+}
+
+/* ---------- content ---------- */
+.content {
+  margin-left: var(--sidebar-w); margin-top: 56px;
+  max-width: 920px; padding: 36px 56px 80px;
+}
+article h1, article h2, article h3, article h4, article h5 {
+  font-weight: 600; color: var(--c1); margin: 32px 0 12px; line-height: 1.35;
+}
+article h1 { font-size: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-top: 0; }
+article h2 { font-size: 22px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); }
+article h3 { font-size: 18px; }
+article h4 { font-size: 15px; }
+article p, article ul, article ol, article blockquote { margin-bottom: 14px; }
+article ul, article ol { padding-left: 24px; }
+article li { margin-bottom: 4px; }
+article code { background: var(--bg-code); padding: 2px 6px; border-radius: 4px;
+                font-size: 13px; font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+article pre {
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 16px; overflow-x: auto; margin-bottom: 16px;
+  font-size: 13.5px; line-height: 1.55;
+}
+article pre code { background: none; padding: 0; }
+article table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px; }
+article th, article td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+article th { background: var(--bg-code); font-weight: 600; }
+article tr:nth-child(even) { background: var(--bg-stripe); }
+article hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+article blockquote {
+  border-left: 4px solid var(--primary); padding: 6px 16px; color: var(--c2);
+  background: var(--bg-side); border-radius: 0 6px 6px 0;
+}
+
+article .admonition {
+  border-radius: 8px; padding: 12px 18px; margin: 16px 0;
+  border-left: 4px solid var(--note-bd); background: var(--note-bg);
+}
+article .admonition .admonition-title {
+  font-weight: 700; margin: 0 0 4px; font-size: 13px; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--c1);
+}
+article .admonition-warning  { border-left-color: var(--warn-bd); background: var(--warn-bg); }
+article .admonition-caution  { border-left-color: var(--warn-bd); background: var(--warn-bg); }
+article .admonition-tip      { border-left-color: var(--tip-bd);  background: var(--tip-bg); }
+article .admonition-important{ border-left-color: var(--important-bd); background: var(--important-bg); }
+
+article .mermaid { margin: 16px auto; text-align: center; }
+article .toc { background: var(--bg-side); border: 1px solid var(--border); border-radius: 8px; padding: 12px 18px; margin: 16px 0; }
+article .toc > ul { padding-left: 20px; margin: 0; }
+
+article a.headerlink { margin-left: 6px; opacity: 0; }
+article :hover > a.headerlink { opacity: .5; }
+
+footer.page-footer { margin-top: 60px; padding-top: 16px; border-top: 1px solid var(--border);
+                     color: var(--c2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+footer.page-footer a { color: var(--c2); }
+footer.page-footer a:hover { color: var(--primary); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
+  .topbar-toggle { display: inline-block; }
+  .topbar-search { display: none; }
+  .sidebar { transform: translateX(-100%); box-shadow: 2px 0 12px rgba(0,0,0,.08); }
+  .sidebar.open { transform: translateX(0); }
+  .content { margin-left: 0; padding: 28px 22px 60px; }
+}
+</style>
+<script>
+  // Theme bootstrap — runs before <body> so the page never flashes the wrong
+  // colour. Resolves the saved choice ("auto" | "light" | "dark") against the
+  // OS-level `prefers-color-scheme` and writes both values onto <html>:
+  //   data-theme           → what the user chose (drives the toggle UI)
+  //   data-effective-theme → what we actually rendered (drives CSS + hljs)
+  (function() {
+    try {
+      var saved = localStorage.getItem('cookbook-theme');
+      if (saved !== 'light' && saved !== 'dark' && saved !== 'auto') saved = 'auto';
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var effective = saved === 'auto' ? (prefersDark ? 'dark' : 'light') : saved;
+      var html = document.documentElement;
+      html.setAttribute('data-theme', saved);
+      html.setAttribute('data-effective-theme', effective);
+      var l = document.getElementById('hljs-light-css');
+      var d = document.getElementById('hljs-dark-css');
+      if (l) l.media = effective === 'dark' ? 'not all' : 'all';
+      if (d) d.media = effective === 'dark' ? 'all' : 'not all';
+    } catch (e) { /* localStorage may be blocked (private mode, etc.) — leave defaults */ }
+  })();
+</script>
+</head>
+<body data-version="o5.5" data-lang="zh" data-slug="o5.5/deployment/sglang-omni">
+
+<header class="topbar">
+  <button class="topbar-toggle" aria-label="Toggle navigation" onclick="toggleSidebar()">☰</button>
+  <a class="topbar-brand" href="../../index.html">
+    <img src="../../../assets/logos/minicpmv.png" alt="MiniCPM-V">
+    <span class="brand-text">MiniCPM-V & o Cookbook</span>
+  </a>
+  <div class="topbar-search">
+    <input type="search" placeholder="搜索文档…" id="pagefind-search">
+  </div>
+  <nav class="topbar-actions">
+    <button class="topbar-action-btn" id="theme-toggle" type="button" aria-label="切换主题（自动 / 浅色 / 深色）" title="切换主题（自动 / 浅色 / 深色）">
+      <span class="theme-toggle-icon" aria-hidden="true">🌓</span>
+      <span class="theme-toggle-label">自动</span>
+    </button>
+    <a href="https://github.com/OpenSQZ/MiniCPM-V-CookBook" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://huggingface.co/openbmb" target="_blank" rel="noopener">HuggingFace</a>
+    <a href="https://modelscope.cn/organization/OpenBMB" target="_blank" rel="noopener">魔搭社区</a>
+    <a href="https://discord.gg/rftuRMbqzf" target="_blank" rel="noopener">Discord</a>
+    <a href="https://huggingface.co/papers/2509.18154" target="_blank" rel="noopener">技术报告</a>
+  </nav>
+</header>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <a class="sidebar-lang-switch" href="../../../en/o5.5/deployment/sglang-omni.html" rel="alternate" hreflang="en">English</a>
+  </div>
+  <ul class="nav-list">
+  <li><a class="" href="../../index.html">首页</a></li>
+</ul>
+<div class="sidebar-section-title">版本</div>
+<div class="version-switcher">
+  <select id="version-switcher-select">
+    <option value="sglang-omni.html" selected>MiniCPM-o 5.5 [latest]</option>
+    <option value="../../v4.7/overview.html">MiniCPM-V 4.7 [latest]</option>
+    <option value="../../v4.6/overview.html">MiniCPM-V 4.6</option>
+    <option value="../../v4.5/overview.html">MiniCPM-V 4.5</option>
+    <option value="../../o4.5/overview.html">MiniCPM-o 4.5</option>
+    <option value="../../minicpm5/overview.html">MiniCPM 5 [latest-llm]</option>
+    <option value="../../minicpm4_1/overview.html">MiniCPM 4.1</option>
+    <option value="../../minicpm4/overview.html">MiniCPM 4</option>
+    <option value="../../minicpm-sala/overview.html">MiniCPM-SALA [research]</option>
+  </select>
+</div>
+<ul class="nav-list">
+<li><a class="" href="../overview.html">概览</a></li>
+<li class="nav-group"><div class="nav-group-header">部署</div><ul class="nav-group-children"><li><a class="" href="vllm.html">vLLM（单工）</a></li>
+<li><a class="" href="vllm-omni.html">vLLM-Omni（实时双工）</a></li>
+<li><a class="" href="sglang.html">SGLang（SRT）</a></li>
+<li><a class="active" href="sglang-omni.html">SGLang-Omni（Chat / 语音 / FC）</a></li>
+<li><a class="" href="llamacpp.html">llama.cpp（文本 + 视觉）</a></li>
+<li><a class="" href="llama-cpp-omni.html">llama.cpp-omni（端侧全模态）</a></li></ul></li>
+<li class="nav-group"><div class="nav-group-header">量化</div><ul class="nav-group-children"><li><a class="" href="../quantization/gguf.html">GGUF</a></li>
+<li><a class="" href="../quantization/awq.html">AWQ</a></li>
+<li><a class="" href="../quantization/gptq.html">GPTQ</a></li></ul></li>
+</ul>
+<div class="sidebar-section-title">跨版本</div>
+<ul class="nav-list">
+<li class="nav-group"><div class="nav-group-header">微调</div><ul class="nav-group-children"><li><a class="" href="../../shared/finetune/official.html">官方脚本微调</a></li>
+<li><a class="" href="../../shared/finetune/llamafactory.html">LLaMA-Factory</a></li>
+<li><a class="" href="../../shared/finetune/swift.html">SWIFT</a></li>
+<li><a class="" href="../../shared/finetune/align-anything.html">Align-anything</a></li></ul></li>
+</ul>
+</aside>
+
+<main class="content" id="content">
+  <article><h1 id="minicpm-o-5-5-sglang-omni-部署-chat-speech-实时-fc-agent">MiniCPM-o 5.5 — SGLang-Omni 部署（Chat / Speech / 实时 / FC Agent）</h1>
+<p><strong>SGLang-Omni</strong> 在一个 HTTP/WebSocket 服务中提供 MiniCPM-o 5.5 全模态栈：</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>端点</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat</td>
+<td><code>/v1/chat/completions</code></td>
+<td>单次请求单次回复 —— 文本或文本 + 语音</td>
+</tr>
+<tr>
+<td>文本转语音</td>
+<td><code>/v1/audio/speech</code></td>
+<td>文本合成语音</td>
+</tr>
+<tr>
+<td>全双工</td>
+<td><code>/v1/realtime</code>（WebSocket）</td>
+<td>实时语音/视频通话 —— 以 1 秒单元边听边说</td>
+</tr>
+<tr>
+<td>全双工 Agent（FC）</td>
+<td><code>/v1/realtime</code>（WebSocket）</td>
+<td>支持客户端工具调用的实时通话（FC slot 协议）</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition admonition-note" markdown="0">
+<p class="admonition-title">说明</p>
+<p>MiniCPM-o 5.5 支持已合入上游 SGLang-Omni（<a href="https://github.com/sgl-project/sglang-omni/pull/5927">PR #5927</a>）。上游文档为 <code>docs/cookbook/minicpm_o.md</code>；本页汇总 5.5 的部署路径与 FC Omni Agent 协议。</p>
+</div>
+
+<h2 id="1-安装">1. 安装</h2>
+<div class="code"><pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/sgl-project/sglang-omni.git
+<span class="nb">cd</span><span class="w"> </span>sglang-omni
+
+<span class="c1"># 源码安装并启用 MiniCPM-o 附加依赖（文本、视觉、语音、实时）</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--prerelease<span class="o">=</span>allow<span class="w"> </span>-e<span class="w"> </span><span class="s1">&#39;.[minicpm-o]&#39;</span>
+</code></pre></div>
+
+<p>默认启用语音的服务需要宿主机可用的 <strong>FFmpeg</strong> 动态库。</p>
+<p>以下命令都在仓库根目录执行。另开终端检查就绪状态：</p>
+<div class="code"><pre><span></span><code>curl<span class="w"> </span>-fS<span class="w"> </span>http://localhost:8000/health
+</code></pre></div>
+
+<p>返回 HTTP 200 且 <code>"status": "healthy"</code> 即就绪；启动期间可能返回 503 或拒绝连接。</p>
+<h2 id="2-示例配置">2. 示例配置</h2>
+<p>MiniCPM-o 5.5 是 35B-A3B 混合（线性注意力）MoE 模型，BF16 权重约占 72 GB。SGLang-Omni 在 <code>examples/configs/</code> 下提供了 5.5 示例配置：</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>用途</th>
+<th>硬件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minicpm_o5_5_chat.yaml</code></td>
+<td>单工多模态对话，文本输出</td>
+<td>单卡 &gt;80 GB</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_chat_tp2.yaml</code></td>
+<td>单工对话，文本输出</td>
+<td>2× 80 GB（TP=2 thinker）</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_speech.yaml</code></td>
+<td>单工对话，带语音输出</td>
+<td>单卡 &gt;80 GB</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_speech_tp2.yaml</code></td>
+<td>单工对话，带语音输出</td>
+<td>2× 80 GB</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_session.yaml</code></td>
+<td>原生全双工会话</td>
+<td>2× 80 GB（thinker 在 GPU 0，perception/talker/speech 在 GPU 1）</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_duplex_fc.yaml</code></td>
+<td>全双工 FC Omni Agent</td>
+<td>2× 80 GB（thinker 在 GPU 0，其余在 GPU 1）</td>
+</tr>
+<tr>
+<td><code>minicpm_o5_5_duplex_fc_tp2.yaml</code></td>
+<td>全双工 FC Omni Agent</td>
+<td>2× H100 80 GB（TP=2、EP=2 thinker 跨两张 GPU）</td>
+</tr>
+</tbody>
+</table>
+<p>修改所选 YAML 中的 <code>model_path</code> 指向本地 <code>MiniCPM-o-5_5</code> 目录（以及 <code>reference_audio</code> 指向 checkpoint 内的音频素材）。chat / speech 配置默认设置 <code>downsample_mode: "4x"</code> 以对齐视觉评测；如需默认 16× 下采样删除该行。FC 配置下若由 lock-step 客户端单会话驱动，将 <code>max_sessions</code> 设为 1。</p>
+<h3 id="2-1-chat-文本输出">2.1 Chat（文本输出）</h3>
+<div class="code"><pre><span></span><code>sgl-omni<span class="w"> </span>serve<span class="w"> </span>--config<span class="w"> </span>examples/configs/minicpm_o5_5_chat_tp2.yaml<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+</code></pre></div>
+
+<p>若直接用 <code>--model-path</code> 启动且只需要文本输出，可加 <code>--text-only</code>。</p>
+<h3 id="2-2-speech-文本-语音输出">2.2 Speech（文本 + 语音输出）</h3>
+<div class="code"><pre><span></span><code>sgl-omni<span class="w"> </span>serve<span class="w"> </span>--config<span class="w"> </span>examples/configs/minicpm_o5_5_speech_tp2.yaml<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+</code></pre></div>
+
+<h3 id="2-3-全双工会话">2.3 全双工会话</h3>
+<div class="code"><pre><span></span><code>sgl-omni<span class="w"> </span>serve<span class="w"> </span>--config<span class="w"> </span>examples/configs/minicpm_o5_5_session.yaml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--enable-realtime<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+</code></pre></div>
+
+<p>就绪检查：</p>
+<div class="code"><pre><span></span><code>curl<span class="w"> </span>--fail<span class="w"> </span>http://localhost:8000/v1/realtime/capabilities
+<span class="c1"># 期望 JSON 中包含 &quot;native_full_duplex&quot;:true</span>
+</code></pre></div>
+
+<h3 id="2-4-全双工-agent-fc">2.4 全双工 Agent（FC）</h3>
+<div class="code"><pre><span></span><code>sgl-omni<span class="w"> </span>serve<span class="w"> </span>--config<span class="w"> </span>examples/configs/minicpm_o5_5_duplex_fc.yaml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--enable-realtime<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+</code></pre></div>
+
+<p>2× H100 80 GB 请使用 <code>examples/configs/minicpm_o5_5_duplex_fc_tp2.yaml</code>：thinker 以 TP=2、EP=2 跨两卡运行；perception 与 speech 与 thinker rank 0 共享 GPU 0，talker 独占 GPU 1；<code>mps</code> 保持关闭，同卡阶段通过 CUDA 时间片共享。</p>
+<h2 id="3-chat-与-speech-api">3. Chat 与 Speech API</h2>
+<h3 id="3-1-文本回复">3.1 文本回复</h3>
+<div class="code"><pre><span></span><code>curl<span class="w"> </span>-fS<span class="w"> </span>http://localhost:8000/v1/chat/completions<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Content-Type: application/json&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<span class="s1">    &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;请打个招呼。&quot;}],</span>
+<span class="s1">    &quot;modalities&quot;: [&quot;text&quot;]</span>
+<span class="s1">  }&#39;</span>
+</code></pre></div>
+
+<p>答案位于 <code>choices[0].message.content</code>。</p>
+<h3 id="3-2-语音回复">3.2 语音回复</h3>
+<div class="code"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;messages&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;user&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;请打个招呼。&quot;</span><span class="p">}],</span>
+<span class="w">  </span><span class="nt">&quot;modalities&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;text&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;audio&quot;</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;audio&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;format&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;wav&quot;</span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>回复中 <code>message.audio.data</code> 为 base64 编码的 WAV 音频，<code>message.audio.transcript</code> 为文本转写。语音克隆可在 <code>audio.ref_audio</code> 传入 base64 音频 data URI。</p>
+<p>视频输入可使用内联 <code>video_url</code>，或顶层 <code>videos</code> 字段；需要视频内音频时设置 <code>use_audio</code>（内联）或 <code>use_audio_in_video</code>（顶层）。</p>
+<h3 id="3-3-文本转语音">3.3 文本转语音</h3>
+<p>调用 <code>/v1/audio/speech</code> 时使用已服务的模型；省略 Qwen3-TTS 专用的 <code>model</code> / <code>voice</code> 字段，中文文本设置 <code>language: "Chinese"</code>，或传入 <code>ref_audio</code>（base64 data URI）做语音克隆。输出为<strong>非流式</strong>；<code>temperature</code>、<code>top_p</code>、<code>max_new_tokens</code> 等采样参数作用于 Talker。</p>
+<h2 id="4-全双工-agent-fc-协议">4. 全双工 Agent（FC）协议</h2>
+<p>FC 协议在 <code>/v1/realtime</code> 上通过 <strong>FC slot 协议</strong>加入工具调用循环。每个 1 秒单元包含：</p>
+<ol>
+<li><strong>Spoken slot</strong> <code>&lt;ai_spoken_slot&gt; ... &lt;/ai_spoken_slot&gt;</code> —— 以 <code>&lt;|listen|&gt;</code> 或 <code>&lt;|speak|&gt;</code> 开头；其后的内容送往 talker/speech 阶段，文本即响应转写。</li>
+<li><strong>Non-spoken slot</strong> <code>&lt;ai_non_spoken_slot&gt; ... &lt;/ai_non_spoken_slot&gt;</code> —— 思考与 <code>&lt;tool_call&gt;</code> 块。听状态下预算 45 token、说状态下 25 token；达到预算会输出 <code>&lt;|non_spoken_budget_reached|&gt;</code> 并关闭 slot；<code>&lt;|no_action|&gt;</code>、<code>&lt;|non_spoken_eos|&gt;</code>、<code>&lt;|non_spoken_hold|&gt;</code>、<code>&lt;|non_spoken_abort|&gt;</code> 可提前关闭。</li>
+</ol>
+<p><code>&lt;tool_call&gt;</code> 块可跨单元；适配器会缓存不完整块，在 <code>&lt;/tool_call&gt;</code> 到达后发出调用。块内采用 MiniCPM4 XML 格式：<code>&lt;function name="NAME"&gt;</code> 与 <code>&lt;param name="KEY"&gt;VALUE&lt;/param&gt;</code>，同时兼容旧版 Qwen 风格 <code>&lt;function=NAME&gt;&lt;parameter=KEY&gt;VALUE&lt;/parameter&gt;&lt;/function&gt;</code>。参数会按 <code>session.tools</code> 中同名 schema 转换/校验。</p>
+<h3 id="4-1-fc-采样设置">4.1 FC 采样设置</h3>
+<p>FC 配置使用 <code>MiniCPMODuplexPipelineConfig</code>：</p>
+<div class="code"><pre><span></span><code><span class="nt">sampling</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">duplex_protocol</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fc</span>
+<span class="w">  </span><span class="nt">greedy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">  </span><span class="nt">max_new_tokens_per_unit</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">24</span>
+<span class="w">  </span><span class="nt">non_spoken_budget_while_listening</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">45</span>
+<span class="w">  </span><span class="nt">non_spoken_budget_while_speaking</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">25</span>
+<span class="w">  </span><span class="nt">tts_pad_protocol</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">revised</span>
+<span class="w">  </span><span class="nt">force_listen_count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
+<span class="w">  </span><span class="nt">strict_unit</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">  </span><span class="nt">log_prob</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">  </span><span class="nt">listen_speak_decision_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">binary</span>
+<span class="w">  </span><span class="nt">speak_threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.3</span>
+<span class="nt">speech</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">n_timesteps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>设置</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>duplex_protocol: fc</code></td>
+<td>选择 FC prompt 布局、slot 采样器与工具调用解析器，并使部署接受 <code>session.tools</code> 中的客户端工具 schema</td>
+</tr>
+<tr>
+<td><code>greedy</code></td>
+<td>FC token 贪心采样</td>
+</tr>
+<tr>
+<td><code>max_new_tokens_per_unit</code></td>
+<td>每单元 spoken slot 内容预算（thinker 仍可在同一单元写入当前 non-spoken 预算）</td>
+</tr>
+<tr>
+<td><code>non_spoken_budget_while_listening</code> / <code>..._speaking</code></td>
+<td>non-spoken slot（思考 + tool_call）的 token 预算</td>
+</tr>
+<tr>
+<td><code>tts_pad_protocol: revised</code></td>
+<td>遇到 <code>&lt;tts_pad&gt;</code> 时保持 spoken slot 开启（<code>legacy</code> 在首个 pad 关闭）</td>
+</tr>
+<tr>
+<td><code>listen_speak_decision_mode: binary</code></td>
+<td>比较 <code>{&lt;|listen|&gt;, &lt;|speak|&gt;}</code> 的 P(speak) 与 <code>speak_threshold</code>；轮次开启期间锁定 <code>&lt;|speak|&gt;</code></td>
+</tr>
+<tr>
+<td><code>speak_threshold: 0.3</code></td>
+<td>binary 模式下选择 <code>&lt;|speak|&gt;</code> 的 P(speak) 阈值</td>
+</tr>
+<tr>
+<td><code>speech.n_timesteps: 5</code></td>
+<td>每个语音块的 flow-matching 步数，需与 checkpoint 一致</td>
+</tr>
+</tbody>
+</table>
+<h3 id="4-2-会话配置与工具调用流程">4.2 会话配置与工具调用流程</h3>
+<p>FC 会话在 <code>session.update</code> 中围绕参考音频构造 prompt：</p>
+<table>
+<thead>
+<tr>
+<th>会话字段</th>
+<th>在 FC 中的作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>instructions</code></td>
+<td>放在 <code>&lt;|im_start|&gt;system\n</code> 之后、参考音频之前的系统前缀</td>
+</tr>
+<tr>
+<td><code>sglang.reference_audio</code></td>
+<td>输入参考音频（base64 PCM16 WAV）；缺省使用部署的 <code>reference_audio</code></td>
+</tr>
+<tr>
+<td><code>sglang.post_audio_instructions</code></td>
+<td>放在参考音频之后、<code>&lt;|im_end|&gt;</code> 之前的任务提示与工具定义</td>
+</tr>
+<tr>
+<td><code>sglang.tts_reference_audio</code></td>
+<td>输出音色参考；缺省回退 <code>reference_audio</code></td>
+</tr>
+<tr>
+<td><code>session.tools</code></td>
+<td>客户端工具的 JSON schema；仅在 FC 部署被接受</td>
+</tr>
+<tr>
+<td><code>sglang.sampling</code></td>
+<td>上述 FC 采样设置（会话打开时固定）</td>
+</tr>
+</tbody>
+</table>
+<p>请把模型需要读取的工具定义写进 prompt 文本（<code>instructions</code> 或 <code>sglang.post_audio_instructions</code>），同时在 <code>session.tools</code> 中声明同名函数 JSON schema；服务端<strong>不会</strong>把 <code>session.tools</code> 渲染进 prompt。</p>
+<p>每单元流程：</p>
+<ol>
+<li>发送 1 秒音频（<code>input_audio_buffer.append</code>，按 160 ms 帧、16 kHz 下 1280 个 PCM16 采样）。</li>
+<li>等待 <code>response.function_call_arguments.done</code>；本地执行工具后发送 <code>conversation.item.create</code>，<code>item.type = "function_call_output"</code>，携带同一 <code>call_id</code> 与非空 <code>output</code>（≤ 3000 字符）。</li>
+<li>服务端缓存工具结果，并在下一单元输入的音频之后、spoken slot 之前，通过 <code>&lt;input_event_slot&gt;</code>（含 <code>&lt;tool_response_event&gt;</code>、<code>&lt;tool_call_id&gt;</code>、<code>&lt;tool_response&gt;</code>）插入。</li>
+<li>等待 <code>sglang.unit.done</code> 再发送下一单元。FC 是 <strong>lock-step</strong> 的。</li>
+</ol>
+<h3 id="4-3-最小-websocket-客户端">4.3 最小 WebSocket 客户端</h3>
+<p>事件端点与连续流协议相同（省略 <code>run_tool</code> / <code>play_pcm</code> 辅助函数）：</p>
+<div class="code"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span><span class="o">,</span><span class="w"> </span><span class="nn">base64</span><span class="o">,</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">websockets</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">run_unit</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">unit_pcm16_16k</span><span class="p">):</span>
+    <span class="n">seq</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">offset</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">unit_pcm16_16k</span><span class="p">),</span> <span class="mi">1280</span><span class="p">):</span>
+        <span class="n">frame</span> <span class="o">=</span> <span class="n">unit_pcm16_16k</span><span class="p">[</span><span class="n">offset</span><span class="p">:</span> <span class="n">offset</span> <span class="o">+</span> <span class="mi">1280</span><span class="p">]</span>
+        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span>
+            <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;input_audio_buffer.append&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;event_id&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;audio-</span><span class="si">{</span><span class="n">seq</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;audio&quot;</span><span class="p">:</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="n">frame</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(),</span>
+            <span class="s2">&quot;sglang&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;seq&quot;</span><span class="p">:</span> <span class="n">seq</span><span class="p">,</span> <span class="s2">&quot;t_start_ms&quot;</span><span class="p">:</span> <span class="n">offset</span> <span class="o">/</span> <span class="mi">32</span><span class="p">},</span>
+        <span class="p">}))</span>
+        <span class="n">seq</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="n">event</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">event</span><span class="p">[</span><span class="s2">&quot;type&quot;</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;response.function_call_arguments.done&quot;</span><span class="p">:</span>
+            <span class="n">output</span> <span class="o">=</span> <span class="n">run_tool</span><span class="p">(</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;arguments&quot;</span><span class="p">]))</span>
+            <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span>
+                <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;conversation.item.create&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;event_id&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;tool-</span><span class="si">{</span><span class="n">event</span><span class="p">[</span><span class="s1">&#39;call_id&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;item&quot;</span><span class="p">:</span> <span class="p">{</span>
+                    <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function_call_output&quot;</span><span class="p">,</span>
+                    <span class="s2">&quot;call_id&quot;</span><span class="p">:</span> <span class="n">event</span><span class="p">[</span><span class="s2">&quot;call_id&quot;</span><span class="p">],</span>
+                    <span class="s2">&quot;output&quot;</span><span class="p">:</span> <span class="n">output</span><span class="p">,</span>
+                <span class="p">},</span>
+            <span class="p">}))</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;response.output_audio.delta&quot;</span><span class="p">:</span>
+            <span class="n">play_pcm</span><span class="p">(</span><span class="n">base64</span><span class="o">.</span><span class="n">b64decode</span><span class="p">(</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]))</span>  <span class="c1"># 24 kHz 单声道 PCM16</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;response.output_text.delta&quot;</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">],</span> <span class="n">end</span><span class="o">=</span><span class="s2">&quot;&quot;</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;sglang.unit.decision&quot;</span><span class="p">:</span>
+            <span class="k">pass</span>  <span class="c1"># speak_probability, is_listen, end_of_turn</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;sglang.unit.done&quot;</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;error&quot;</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;error&quot;</span><span class="p">])</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">unit_pcm16_16k</span><span class="p">,</span> <span class="n">reference_wav</span><span class="p">,</span> <span class="n">voice_wav</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">websockets</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">&quot;ws://localhost:8000/v1/realtime&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">ws</span><span class="p">:</span>
+        <span class="k">assert</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())[</span><span class="s2">&quot;type&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;session.created&quot;</span>
+        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span>
+            <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;session.update&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;event_id&quot;</span><span class="p">:</span> <span class="s2">&quot;cfg-1&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;session&quot;</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">&quot;instructions&quot;</span><span class="p">:</span> <span class="s2">&quot;You are a helpful voice agent.&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;output_modalities&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;audio&quot;</span><span class="p">,</span> <span class="s2">&quot;text&quot;</span><span class="p">],</span>
+                <span class="s2">&quot;tools&quot;</span><span class="p">:</span> <span class="p">[{</span>
+                    <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function&quot;</span><span class="p">,</span>
+                    <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;get_weather&quot;</span><span class="p">,</span>
+                    <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;Look up the weather for a city.&quot;</span><span class="p">,</span>
+                    <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+                        <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;object&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;properties&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;city&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;string&quot;</span><span class="p">}},</span>
+                        <span class="s2">&quot;required&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;city&quot;</span><span class="p">],</span>
+                    <span class="p">},</span>
+                <span class="p">}],</span>
+                <span class="s2">&quot;sglang&quot;</span><span class="p">:</span> <span class="p">{</span>
+                    <span class="s2">&quot;post_audio_instructions&quot;</span><span class="p">:</span> <span class="s2">&quot;&lt;任务提示与工具定义&gt;&quot;</span><span class="p">,</span>
+                    <span class="s2">&quot;reference_audio&quot;</span><span class="p">:</span> <span class="p">{</span>
+                        <span class="s2">&quot;media_type&quot;</span><span class="p">:</span> <span class="s2">&quot;audio/wav&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;data&quot;</span><span class="p">:</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="n">reference_wav</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(),</span>
+                    <span class="p">},</span>
+                    <span class="s2">&quot;tts_reference_audio&quot;</span><span class="p">:</span> <span class="p">{</span>
+                        <span class="s2">&quot;media_type&quot;</span><span class="p">:</span> <span class="s2">&quot;audio/wav&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;data&quot;</span><span class="p">:</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="n">voice_wav</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(),</span>
+                    <span class="p">},</span>
+                    <span class="s2">&quot;sampling&quot;</span><span class="p">:</span> <span class="p">{</span>
+                        <span class="s2">&quot;duplex_protocol&quot;</span><span class="p">:</span> <span class="s2">&quot;fc&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;greedy&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+                        <span class="s2">&quot;max_new_tokens_per_unit&quot;</span><span class="p">:</span> <span class="mi">24</span><span class="p">,</span>
+                        <span class="s2">&quot;non_spoken_budget_while_listening&quot;</span><span class="p">:</span> <span class="mi">45</span><span class="p">,</span>
+                        <span class="s2">&quot;non_spoken_budget_while_speaking&quot;</span><span class="p">:</span> <span class="mi">25</span><span class="p">,</span>
+                        <span class="s2">&quot;tts_pad_protocol&quot;</span><span class="p">:</span> <span class="s2">&quot;revised&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;force_listen_count&quot;</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+                        <span class="s2">&quot;strict_unit&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+                        <span class="s2">&quot;log_prob&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+                        <span class="s2">&quot;listen_speak_decision_mode&quot;</span><span class="p">:</span> <span class="s2">&quot;binary&quot;</span><span class="p">,</span>
+                        <span class="s2">&quot;speak_threshold&quot;</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">,</span>
+                    <span class="p">},</span>
+                <span class="p">},</span>
+            <span class="p">},</span>
+        <span class="p">}))</span>
+        <span class="k">assert</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())[</span><span class="s2">&quot;type&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;session.updated&quot;</span>
+        <span class="k">await</span> <span class="n">run_unit</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">unit_pcm16_16k</span><span class="p">)</span>
+        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;sglang.input_audio.end&quot;</span><span class="p">,</span> <span class="s2">&quot;event_id&quot;</span><span class="p">:</span> <span class="s2">&quot;end-1&quot;</span><span class="p">}))</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">event</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
+            <span class="k">if</span> <span class="n">event</span><span class="p">[</span><span class="s2">&quot;type&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;sglang.input_audio.drained&quot;</span><span class="p">:</span>
+                <span class="k">break</span>
+        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;session.close&quot;</span><span class="p">,</span> <span class="s2">&quot;event_id&quot;</span><span class="p">:</span> <span class="s2">&quot;close-1&quot;</span><span class="p">}))</span>
+</code></pre></div>
+
+<p>关键事件：</p>
+<ul>
+<li><code>response.function_call_arguments.done</code> —— 完整的工具调用（<code>call_id</code>、<code>name</code>、JSON <code>arguments</code>）。</li>
+<li><code>conversation.item.create</code>（<code>item.type = "function_call_output"</code>）—— 回传工具结果。</li>
+<li><code>response.output_audio.delta</code> / <code>response.output_text.delta</code> —— 流式音频 / 文本。</li>
+<li><code>sglang.unit.decision</code> —— <code>speak_probability</code>、<code>is_listen</code>、<code>end_of_turn</code>（空轮次结束时没有 <code>is_listen</code>）。</li>
+<li><code>sglang.unit.done</code> —— 单元结束，可发送下一单元。</li>
+</ul>
+<h2 id="5-注意事项与限制">5. 注意事项与限制</h2>
+<ol>
+<li><strong>FC 与连续流</strong> —— 普通对话/旁白使用常规全双工协议；FC agent 协议仅适用于 tokenizer 含 FC slot token（<code>&lt;ai_non_spoken_slot&gt;</code>、<code>&lt;input_event_slot&gt;</code>、<code>&lt;tool_call&gt;</code> 等）且采样设置 <code>duplex_protocol: fc</code> 的部署。</li>
+<li><strong>FC 为 lock-step</strong> —— 发送一个单元，等待事件与 <code>sglang.unit.done</code>，回传工具结果后再发下一单元。lock-step 客户端请保持 <code>max_sessions: 1</code>。</li>
+<li><strong>混合骨干</strong> —— 线性注意力状态无法从 radix cache 恢复，因此 5.5 配置在 thinker / talker 上关闭 radix cache。</li>
+<li><strong>语音输出</strong> —— <code>/v1/audio/speech</code> 为非流式。</li>
+<li><strong>相关页面</strong> —— 原生 <a href="sglang.html">SGLang（SRT）</a> 用于单工视觉语言服务；另一套实时栈见 <a href="vllm-omni.html">vLLM-Omni</a>。</li>
+</ol></article>
+
+  <footer class="page-footer">
+    <span>© OpenBMB · <a href="https://github.com/OpenSQZ/MiniCPM-V-CookBook">GitHub 仓库</a></span>
+    <span>由 <code>build_docs.py</code> 自动生成</span>
+  </footer>
+</main>
+
+<script>
+  // ----- core UI behaviour (must run even if external CDNs are blocked) -----
+  function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('open');
+  }
+
+  document.querySelectorAll('.nav-group-header').forEach(h => {
+    h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed'));
+  });
+
+  // Close sidebar when clicking a link on mobile.
+  document.querySelectorAll('.sidebar a').forEach(a => {
+    a.addEventListener('click', () => {
+      if (window.innerWidth <= 900) {
+        document.getElementById('sidebar').classList.remove('open');
+      }
+    });
+  });
+
+  // Version switcher dropdown.
+  const verSel = document.getElementById('version-switcher-select');
+  if (verSel) {
+    verSel.addEventListener('change', e => {
+      const target = e.target.value;
+      if (target) window.location.href = target;
+    });
+  }
+
+  // ----- theme toggle (auto → light → dark, persisted in localStorage) -----
+  (function() {
+    var html = document.documentElement;
+    var lang = (document.body.dataset.lang === 'zh') ? 'zh' : 'en';
+    var labels = lang === 'zh'
+      ? { auto: '主题：自动（跟随系统）', light: '主题：浅色', dark: '主题：深色' }
+      : { auto: 'Theme: Auto (follow system)', light: 'Theme: Light', dark: 'Theme: Dark' };
+    var shortLabels = lang === 'zh' ? { auto: '自动', light: '浅色', dark: '深色' }
+                                    : { auto: 'Auto', light: 'Light', dark: 'Dark' };
+    var icons = { auto: '🌓', light: '☀️', dark: '🌙' };
+    var btn = document.getElementById('theme-toggle');
+    var iconEl = btn ? btn.querySelector('.theme-toggle-icon') : null;
+    var labelEl = btn ? btn.querySelector('.theme-toggle-label') : null;
+    var hljsLight = document.getElementById('hljs-light-css');
+    var hljsDark  = document.getElementById('hljs-dark-css');
+    // Stash the original mermaid source so we can re-render after a theme
+    // change (otherwise the diagrams stay in their original colours).
+    document.querySelectorAll('.mermaid').forEach(function(n) {
+      n.setAttribute('data-mermaid-src', n.textContent);
+    });
+    function rerenderMermaid(effective) {
+      if (typeof window.mermaid === 'undefined') return;
+      var nodes = document.querySelectorAll('.mermaid');
+      if (!nodes.length) return;
+      nodes.forEach(function(n) {
+        var src = n.getAttribute('data-mermaid-src');
+        if (src !== null) {
+          n.removeAttribute('data-processed');
+          n.textContent = src;
+        }
+      });
+      try {
+        window.mermaid.initialize({ startOnLoad: false, theme: effective === 'dark' ? 'dark' : 'default', securityLevel: 'loose' });
+        window.mermaid.run({ querySelector: '.mermaid' });
+      } catch (e) { console.warn('mermaid re-run failed:', e); }
+    }
+    function compute(saved) {
+      if (saved === 'light' || saved === 'dark') return saved;
+      return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    function apply(saved, persist) {
+      if (['auto', 'light', 'dark'].indexOf(saved) < 0) saved = 'auto';
+      var effective = compute(saved);
+      html.setAttribute('data-theme', saved);
+      html.setAttribute('data-effective-theme', effective);
+      if (hljsLight) hljsLight.media = effective === 'dark' ? 'not all' : 'all';
+      if (hljsDark)  hljsDark.media  = effective === 'dark' ? 'all' : 'not all';
+      if (btn) {
+        btn.setAttribute('aria-label', labels[saved]);
+        btn.setAttribute('title', labels[saved]);
+        if (iconEl)  iconEl.textContent  = icons[saved];
+        if (labelEl) labelEl.textContent = shortLabels[saved];
+      }
+      rerenderMermaid(effective);
+      if (persist) {
+        try { localStorage.setItem('cookbook-theme', saved); } catch (e) {}
+      }
+    }
+    if (btn) {
+      btn.addEventListener('click', function() {
+        var current = html.getAttribute('data-theme') || 'auto';
+        var next = current === 'auto' ? 'light' : (current === 'light' ? 'dark' : 'auto');
+        apply(next, true);
+      });
+    }
+    // While the user is in 'auto' mode, follow the OS scheme as it changes.
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var handler = function() {
+        if ((html.getAttribute('data-theme') || 'auto') === 'auto') apply('auto', false);
+      };
+      if (mq.addEventListener) mq.addEventListener('change', handler);
+      else if (mq.addListener) mq.addListener(handler);
+    }
+    // Seed the button label/icon to match whatever the bootstrap picked.
+    apply(html.getAttribute('data-theme') || 'auto', false);
+    // Enable CSS transitions only after the first paint, so the initial render
+    // doesn't visibly animate from the wrong colour.
+    requestAnimationFrame(function() {
+      requestAnimationFrame(function() { html.classList.remove('no-transitions'); });
+    });
+  })();
+</script>
+
+<!-- Optional enhancements below. Wrapped so a CDN hiccup never breaks the
+     interactive sidebar / version switcher above. -->
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/core.min.js" onerror="window.__hljsBlocked=true"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/common.min.js" onerror="window.__hljsBlocked=true"></script>
+<script>
+  try { if (typeof hljs !== 'undefined') hljs.highlightAll(); } catch (e) { console.warn('hljs failed:', e); }
+</script>
+<script type="module">
+  try {
+    const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+    window.mermaid = m.default;
+    var initialTheme = document.documentElement.getAttribute('data-effective-theme') === 'dark' ? 'dark' : 'default';
+    m.default.initialize({ startOnLoad: true, theme: initialTheme, securityLevel: 'loose' });
+  } catch (e) { console.warn('mermaid failed:', e); }
+</script>
+<link href="https://cdn.jsdelivr.net/npm/@pagefind/default-ui@1/css/ui.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@pagefind/default-ui@1/npm/index.js"></script>
+<script>
+  // Pagefind is loaded from a relative path emitted at build time.
+  const inp = document.getElementById("pagefind-search");
+  if (inp) {
+    inp.addEventListener("focus", function once() {
+      inp.removeEventListener("focus", once);
+      const root = inp.parentElement;
+      const div = document.createElement("div"); div.id = "search"; root.appendChild(div);
+      new PagefindUI({ element: "#search", showSubResults: true });
+    });
+  }
+</script>
+
+</body>
+</html>

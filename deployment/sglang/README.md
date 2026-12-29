@@ -8,6 +8,7 @@ This directory contains SGLang deployment guides for different MiniCPM versions.
 
 | Version | English | 中文 |
 | :--- | :---: | :---: |
+| **MiniCPM-o 5.5** *(latest, also has SGLang-Omni)* | [Guide](./minicpm-o5_5_sglang.md) · [SGLang-Omni](./minicpm-o5_5_sglang_omni.md) | [指南](./minicpm-o5_5_sglang_zh.md) · [SGLang-Omni](./minicpm-o5_5_sglang_omni_zh.md) |
 | **MiniCPM-V 4.7** *(latest)* | [Guide](./minicpm-v4_7_sglang.md) | [指南](./minicpm-v4_7_sglang_zh.md) |
 | MiniCPM-V 4.6 | [Guide](./minicpm-v4_6_sglang.md) | [指南](./minicpm-v4_6_sglang_zh.md) |
 | MiniCPM-V 4.5 | [Guide](./minicpm-v4_5_sglang.md) | [指南](./minicpm-v4_5_sglang_zh.md) |

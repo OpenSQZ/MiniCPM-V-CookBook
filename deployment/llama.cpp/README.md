@@ -32,6 +32,7 @@ In this guide, we will show how to "use" [llama.cpp](https://github.com/ggml-org
 
 | Version | English | 中文 |
 | :--- | :---: | :---: |
+| **MiniCPM-o 5.5** *(latest, text + vision; full omni via [llama.cpp-omni](./../llama.cpp-omni/minicpmo_5_5_llamacpp_omni.md))* | [Guide](./minicpm-o5_5_llamacpp.md) | [指南](./minicpm-o5_5_llamacpp_zh.md) |
 | **MiniCPM-V 4.7** *(latest)* | [Guide](./minicpm-v4_7_llamacpp.md) | [指南](./minicpm-v4_7_llamacpp_zh.md) |
 | MiniCPM-V 4.6 | [Guide](./minicpm-v4_6_llamacpp.md) | [指南](./minicpm-v4_6_llamacpp_zh.md) |
 | MiniCPM-V 4.5 | [Guide](./minicpm-v4_5_llamacpp.md) | [指南](./minicpm-v4_5_llamacpp_zh.md) |

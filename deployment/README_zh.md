@@ -9,7 +9,9 @@
 | 框架 | 性能 | 易用性 | 扩展性 | 硬件要求 | 适用场景 |
 |------|------|--------|--------|---------|---------|
 | [**vLLM**](./vllm/) | 高 | 中 | 高 | GPU | 大规模生产服务 |
+| [**vLLM-Omni**](./vllm/minicpm-o5_5_vllm_omni.md) | 高 | 中 | 中 | GPU | 实时全双工语音 + FC 工具调用（MiniCPM-o 5.5） |
 | [**SGLang**](./sglang/) | 高 | 中 | 高 | GPU | 结构化生成任务 |
+| [**SGLang-Omni**](./sglang/minicpm-o5_5_sglang_omni.md) | 高 | 中 | 中 | GPU | 全模态 Chat / 语音 / 实时 / FC Agent（MiniCPM-o） |
 | [**Ollama**](./ollama/) | 中 | 极高 | 中 | CPU/GPU | 个人使用、快速原型 |
 | [**Llama.cpp**](./llama.cpp/) | 中 | 高 | 中 | CPU | 边缘设备、轻量部署 |
 | [**pip (ocrcpm)**](./pip/) | 取决于后端 | 极高 | 中 | CPU/GPU | 以 SDK 形式交付文档解析能力 |
@@ -69,6 +71,10 @@
 | **MiniCPM-V 4.5**  | 8B     | BF16 / FP16       | vLLM / SGLang | **≥ 18 GB**  |    —       |
 |                    |        | AWQ (int4)        | vLLM          | **≥ 8 GB**   |    —       |
 |                    |        | GGUF Q4_K_M       | llama.cpp / Ollama | ≥ 6 GB  | ≥ 7 GB     |
+| **MiniCPM-o 5.5**  | 35B / ~3B 激活 | BF16 / FP16 | vLLM / SGLang / vLLM-Omni / SGLang-Omni（TP2） | **≥ 80 GB** | — |
+|                    |        | AWQ / GPTQ（int4，compressed-tensors） | vLLM | **≥ 40 GB** | — |
+|                    |        | GGUF Q4_K_M       | llama.cpp / llama.cpp-omni | ≥ 24 GB | ≥ 24 GB |
+|                    |        | GGUF Q3_K_M-imatrix | llama.cpp / llama.cpp-omni | ≥ 18 GB | ≥ 18 GB |
 | **MiniCPM-o 4.5**  | 9B     | BF16 / FP16       | vLLM          | **≥ 20 GB**  |    —       |
 |                    |        | GGUF Q4_K_M       | llama.cpp     | ≥ 7 GB       | ≥ 8 GB     |
 | **MiniCPM-V 4.0**  | 4B     | BF16 / FP16       | vLLM / SGLang | ≥ 10 GB      |    —       |

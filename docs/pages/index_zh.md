@@ -4,6 +4,10 @@
 
 ## 最新动态
 
+- 🎉 **MiniCPM-o 5.5** 发布 —— 全球首个**原生全双工全模态智能体模型**：**35B-A3B MoE**（Qwen3.5 混合骨干）、SigLIP canvas M-RoPE 视觉、流式音频 + TTS，并在 1 秒 slot 时间线上支持全双工 **Function Calling**（FC Omni Agent）。
+  - 概览：[MiniCPM-o 5.5](o5.5/overview.html)
+  - 部署：[vLLM](o5.5/deployment/vllm.html) · [vLLM-Omni](o5.5/deployment/vllm-omni.html) · [SGLang](o5.5/deployment/sglang.html) · [SGLang-Omni](o5.5/deployment/sglang-omni.html) · [llama.cpp](o5.5/deployment/llamacpp.html) · [llama.cpp-omni](o5.5/deployment/llama-cpp-omni.html)
+  - 量化：[GGUF](o5.5/quantization/gguf.html) · [AWQ](o5.5/quantization/awq.html) · [GPTQ](o5.5/quantization/gptq.html)
 - 🎉 **MiniCPM-V 4.7** 发布 —— 两个尺寸（**1B** dense + **35B-A3B** MoE），SigLIP **canvas M-RoPE** 视觉塔，256K 上下文。
   - 推理：[单图问答](v4.7/inference/single-image.html) · [多图问答](v4.7/inference/multi-images.html) · [视频](v4.7/inference/video-understanding.html) · [OCR](v4.7/inference/ocr.html) · [PDF 解析](v4.7/inference/pdf-parse.html) · [Grounding](v4.7/inference/grounding.html)
   - 部署：[vLLM](v4.7/deployment/vllm.html) · [SGLang](v4.7/deployment/sglang.html) · [llama.cpp](v4.7/deployment/llamacpp.html) · [Ollama](v4.7/deployment/ollama.html)
@@ -51,7 +55,8 @@
 
 | 版本 | 状态 | 模态 | 参数量 | 亮点 | 上下文 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **4.5** *(最新)* | 推荐 | 图像、视频、音频 | 9B | 端到端全模态（视觉 + 语音 + TTS），全双工流式 | 32K |
+| **5.5** *(最新)* | 推荐 | 图像、视频、音频、语音 | 35B-A3B | 原生全双工全模态智能体，FC 工具调用，端侧 LES 2.0 | 256K |
+| 4.5 | 稳定 | 图像、视频、音频 | 9B | 端到端全模态（视觉 + 语音 + TTS），全双工流式 | 32K |
 
 ### MiniCPM (LLM)
 
