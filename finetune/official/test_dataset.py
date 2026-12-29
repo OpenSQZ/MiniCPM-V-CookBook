@@ -133,5 +133,86 @@ class ConversationToIdsMiniCPMTest(unittest.TestCase):
         self.assertEqual(ret["target"].shape[-1], 10)
 
 
+class ChatMLTokenizer:
+    """Word-level ChatML tokenizer.
+
+    With ``spm_role=True`` the role after <|im_start|> is encoded as a
+    "▁assistant" piece, as the MiniCPM-V-4 (MiniCPM4) tokenizer does, so it
+    differs from ``convert_tokens_to_ids("assistant")``.
+    """
+
+    special = {"<|im_start|>": 1, "<|im_end|>": 2, "\n": 3}
+    eos_id = 2
+    im_start_id = 4  # image markers, unused here
+    im_end_id = 5
+
+    def __init__(self, spm_role):
+        self.spm_role = spm_role
+        self.vocab = dict(self.special)
+
+    def _id(self, piece):
+        return self.vocab.setdefault(piece, len(self.vocab) + 10)
+
+    def convert_tokens_to_ids(self, token):
+        return self._id(token)
+
+    def _encode_turn(self, role, content):
+        role_piece = "▁" + role if self.spm_role else role
+        ids = [1, self._id(role_piece), 3]
+        ids += [self._id(word) for word in content.split()]
+        return ids + [2, 3]
+
+    def encode(self, text, add_special_tokens=True):
+        assert text == "<|im_start|>assistant\n"
+        return self._encode_turn("assistant", "")[:3]
+
+    def apply_chat_template(self, chat, tokenize=True, add_generation_prompt=False):
+        ids = [i for msg in chat for i in self._encode_turn(msg["role"], msg["content"])]
+        return ids if tokenize else ""
+
+
+class ConversationToIdsQwenTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dataset = load_dataset_module()
+
+    def setUp(self):
+        self.conversation = [
+            {"role": "user", "content": "What is it ?"},
+            {"role": "assistant", "content": "A cat ."},
+            {"role": "user", "content": "Color ?"},
+            {"role": "assistant", "content": "Black ."},
+        ]
+
+    def trained_tokens(self, tokenizer):
+        ret = self.dataset.conversation_to_ids(
+            self.conversation, tokenizer, llm_type="qwen"
+        )
+        inv = {v: k for k, v in tokenizer.vocab.items()}
+        return [inv[int(t)] for t in ret["target"] if t != -100]
+
+    def test_trains_assistant_turns_with_bare_role_token(self):
+        tokens = self.trained_tokens(ChatMLTokenizer(spm_role=False))
+
+        self.assertEqual(tokens[:4], ["A", "cat", ".", "<|im_end|>"])
+        self.assertIn("Black", tokens)
+        self.assertNotIn("What", tokens)
+        self.assertNotIn("\n", tokens)
+
+    def test_trains_assistant_turns_with_sentencepiece_role_token(self):
+        tokens = self.trained_tokens(ChatMLTokenizer(spm_role=True))
+
+        self.assertEqual(tokens[:4], ["A", "cat", ".", "<|im_end|>"])
+        self.assertIn("Black", tokens)
+        self.assertNotIn("What", tokens)
+        self.assertNotIn("\n", tokens)
+
+    def test_rejects_unknown_llm_type(self):
+        with self.assertRaises(ValueError):
+            self.dataset.conversation_to_ids(
+                self.conversation, MiniCPMTokenizer(), llm_type="llama"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

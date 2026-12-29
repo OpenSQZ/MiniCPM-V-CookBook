@@ -10,7 +10,7 @@ DATA="path/to/trainging_data" # json file
 EVAL_DATA="path/to/test_data" # json file
 LLM_TYPE="qwen" # if use openbmb/MiniCPM-V-2, please set LLM_TYPE=minicpm, if use openbmb/MiniCPM-Llama3-V-2_5, please set LLM_TYPE="llama3",
 # if use openbmb/MiniCPM-o-2_6 or openbmb/MiniCPM-V-2_6, please set LLM_TYPE=qwen
-# if use openbmb/MiniCPM-V-4, please set LLM_TYPE=llama
+# if use openbmb/MiniCPM-V-4, please set LLM_TYPE=qwen
 ```
 
 To launch your training, run the following script:

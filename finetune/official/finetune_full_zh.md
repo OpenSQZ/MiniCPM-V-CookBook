@@ -10,7 +10,7 @@ DATA="path/to/trainging_data" # json 文件
 EVAL_DATA="path/to/test_data" # json 文件
 LLM_TYPE="qwen" # 使用 openbmb/MiniCPM-V-2 时设为 minicpm；使用 openbmb/MiniCPM-Llama3-V-2_5 时设为 "llama3"；
 # 使用 openbmb/MiniCPM-o-2_6 或 openbmb/MiniCPM-V-2_6 时设为 qwen；
-# 使用 openbmb/MiniCPM-V-4 时设为 llama
+# 使用 openbmb/MiniCPM-V-4 时设为 qwen
 ```
 
 启动训练：

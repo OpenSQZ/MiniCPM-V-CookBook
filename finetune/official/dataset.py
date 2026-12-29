@@ -136,9 +136,13 @@ def conversation_to_ids(conversation, tokenizer, llm_type=None, new_schema=False
         input_ids, context, raw_msg = conversation_to_ids_qwen2(
             conversation, tokenizer
         )
-    else:
+    elif llm_type in (None, "minicpm"):
         input_ids, context, raw_msg = conversation_to_ids_minicpm(
             conversation, tokenizer
+        )
+    else:
+        raise ValueError(
+            f"Unsupported llm_type {llm_type!r}; expected 'minicpm', 'llama3' or 'qwen'."
         )
 
     ids = torch.from_numpy(np.hstack(input_ids, dtype=np.int32))
@@ -288,19 +292,24 @@ def conversation_to_ids_qwen2(conversation, tokenizer):
     input_ids = tokenizer.apply_chat_template(chat, tokenize=True, add_generation_prompt=False)
     input_ids = np.array(input_ids)
 
-    start_idxs = np.where(input_ids == tokenizer.convert_tokens_to_ids('<|im_start|>'))[0]
-    assistant_idxs = np.where(input_ids == tokenizer.convert_tokens_to_ids('assistant'))[0]
+    # Match the whole "<|im_start|>assistant\n" header as the tokenizer encodes it.
+    # A lone convert_tokens_to_ids('assistant') lookup only works for vocabularies
+    # with a bare "assistant" token (Qwen2); MiniCPM-V-4 encodes it as "▁assistant".
+    header_ids = np.array(
+        tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
+    )
     end_idxs = np.where(input_ids == tokenizer.convert_tokens_to_ids('<|im_end|>'))[0]
 
     context = np.ones_like(input_ids, dtype=np.int8)
 
-    for assistant_idx in assistant_idxs:
-        if assistant_idx-1 in set(start_idxs):
-            st = assistant_idx + 1
-            for end_idx in end_idxs:
-                if end_idx > st:
-                    context[st: end_idx + 1] = 0
-                    break
+    for start_idx in np.where(input_ids == header_ids[0])[0]:
+        if not np.array_equal(input_ids[start_idx:start_idx + len(header_ids)], header_ids):
+            continue
+        st = start_idx + len(header_ids)
+        for end_idx in end_idxs:
+            if end_idx >= st:
+                context[st: end_idx + 1] = 0
+                break
                     
     input_ids = np.hstack(input_ids)
     context = np.hstack(context)
