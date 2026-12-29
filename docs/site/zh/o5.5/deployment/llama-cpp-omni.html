@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="no-transitions">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="llama.cpp-omni（端侧全模态） — 视觉 / 语音 / 实时流多模态 AI 的实战手册。">
+<title>llama.cpp-omni（端侧全模态） — MiniCPM-V & o Cookbook</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../../assets/logos/openbmb.png">
+<link rel="stylesheet" id="hljs-light-css" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+<link rel="stylesheet" id="hljs-dark-css" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css" media="not all">
+<style>
+:root {
+  --primary: #3680ff;
+  --accent:  #1AC8DB;
+  --sidebar-w: 280px;
+  --bg: #fff;
+  --bg-elevated: #fff;
+  --bg-side: #fafbfc;
+  --bg-code: #f6f8fa;
+  --bg-stripe: #fafbfc;
+  --bg-hover: #ebeff3;
+  --c1: #24292f;
+  --c2: #57606a;
+  --c3: #8b949e;
+  --border: #d0d7de;
+  --border-soft: #eaecef;
+  --nav-active-bg: rgba(54, 128, 255, .08);
+  --nav-active-fg: var(--primary);
+  --link: var(--primary);
+  --warn-bg: #fff8c5;
+  --warn-bd: #d4a72c;
+  --note-bg: #ddf4ff;
+  --note-bd: #54aeff;
+  --tip-bg:  #dafbe1;
+  --tip-bd:  #1f883d;
+  --important-bg: #fbefff;
+  --important-bd: #8250df;
+  --logo-filter: none;
+  color-scheme: light;
+}
+
+/* Dark theme: applied when JS sets data-effective-theme="dark" on <html>.
+   The bootstrap script in <head> resolves the user's saved preference
+   ("auto" | "light" | "dark") and the system `prefers-color-scheme` into
+   that attribute before first paint, so the page never flashes white. */
+:root[data-effective-theme="dark"] {
+  --bg: #0d1117;
+  --bg-elevated: #161b22;
+  --bg-side: #161b22;
+  --bg-code: #161b22;
+  --bg-stripe: #11161d;
+  --bg-hover: #21262d;
+  --c1: #e6edf3;
+  --c2: #9aa4ae;
+  --c3: #6e7681;
+  --border: #30363d;
+  --border-soft: #21262d;
+  --nav-active-bg: rgba(88, 166, 255, .15);
+  --nav-active-fg: #58a6ff;
+  --link: #58a6ff;
+  --warn-bg: rgba(187, 128, 9, .15);
+  --warn-bd: #9e6a03;
+  --note-bg: rgba(56, 139, 253, .15);
+  --note-bd: #1f6feb;
+  --tip-bg: rgba(46, 160, 67, .15);
+  --tip-bd: #238636;
+  --important-bg: rgba(163, 113, 247, .15);
+  --important-bd: #8250df;
+  --logo-filter: brightness(.95);
+  color-scheme: dark;
+}
+
+/* Smooth crossfade when toggling. `html.no-transitions` is set briefly by JS
+   while applying the saved theme on first load, so the initial paint never
+   animates. */
+body, .topbar, .sidebar, .topbar-search input, .version-switcher select,
+article pre, article code, article th, article tr, article blockquote,
+article .admonition, .topbar-action-btn {
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease;
+}
+html.no-transitions, html.no-transitions * { transition: none !important; }
+
+/* Pagefind UI overrides — its built-in dark mode keys off prefers-color-scheme,
+   which doesn't honor our explicit toggle. Force its variables to match
+   whatever our effective theme is. */
+:root[data-effective-theme="light"] .pagefind-ui {
+  --pagefind-ui-primary: #3680ff;
+  --pagefind-ui-text: #24292f;
+  --pagefind-ui-background: #ffffff;
+  --pagefind-ui-border: #d0d7de;
+  --pagefind-ui-tag: #f6f8fa;
+}
+:root[data-effective-theme="dark"] .pagefind-ui {
+  --pagefind-ui-primary: #58a6ff;
+  --pagefind-ui-text: #e6edf3;
+  --pagefind-ui-background: #0d1117;
+  --pagefind-ui-border: #30363d;
+  --pagefind-ui-tag: #161b22;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
+               "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: var(--c1);
+  line-height: 1.65;
+  background: var(--bg);
+  font-size: 15px;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 100;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 20px; gap: 18px;
+}
+.topbar-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar-brand img { height: 30px; filter: var(--logo-filter); }
+.topbar-brand .brand-text { font-weight: 600; font-size: 15px; color: var(--c1); white-space: nowrap; }
+.topbar-search { flex: 1; max-width: 480px; position: relative; }
+.topbar-search input {
+  width: 100%; padding: 8px 12px 8px 34px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg-side);
+  outline: none; transition: border-color .15s;
+}
+.topbar-search input:focus { border-color: var(--primary); }
+.topbar-search::before {
+  content: "🔍"; position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  font-size: 13px; opacity: .5;
+}
+.topbar-actions { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.topbar-actions a { color: var(--c2); }
+.topbar-actions a:hover { color: var(--primary); }
+.topbar-toggle {
+  display: none; background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 10px; font-size: 16px; cursor: pointer; color: var(--c1);
+}
+
+/* Theme toggle button: cycles auto → light → dark and persists to localStorage. */
+.topbar-action-btn {
+  background: none; border: 1px solid transparent;
+  color: var(--c2); font: inherit; font-size: 14px; line-height: 1;
+  cursor: pointer; padding: 6px 10px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.topbar-action-btn:hover { color: var(--primary); background: var(--bg-hover); border-color: var(--border); }
+.theme-toggle-icon { font-size: 16px; line-height: 1; }
+.theme-toggle-label { font-size: 12px; color: var(--c2); }
+@media (max-width: 720px) {
+  .theme-toggle-label { display: none; }
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  position: fixed; top: 56px; left: 0; bottom: 0; width: var(--sidebar-w);
+  overflow-y: auto; background: var(--bg-side); border-right: 1px solid var(--border);
+  padding: 16px 0 32px;
+  transition: transform .25s;
+}
+.sidebar-header { padding: 4px 18px 14px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.sidebar-lang-switch {
+  display: inline-block; font-size: 12px; color: var(--primary);
+  text-decoration: none; padding: 3px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  transition: background .15s, border-color .15s;
+}
+.sidebar-lang-switch:hover { background: var(--nav-active-bg); border-color: var(--primary); text-decoration: none; }
+.sidebar-lang-switch::before { content: "🌐 "; opacity: .8; margin-right: 2px; }
+
+.version-switcher { padding: 0 18px 12px; }
+.version-switcher select {
+  width: 100%; padding: 7px 10px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-elevated); color: var(--c1);
+  cursor: pointer; outline: none;
+}
+.version-switcher .badge {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; font-size: 11px;
+  border-radius: 999px; background: var(--accent); color: #fff;
+  vertical-align: middle; font-weight: 600;
+}
+.nav-list { list-style: none; padding: 4px 12px; }
+.nav-list a { display: block; padding: 6px 12px; color: var(--c2); border-radius: 6px;
+              font-size: 14px; transition: background .15s, color .15s; }
+.nav-list a:hover { background: var(--bg-hover); color: var(--c1); text-decoration: none; }
+.nav-list a.active { background: var(--nav-active-bg); color: var(--nav-active-fg); font-weight: 600; }
+.nav-group { margin-top: 8px; }
+.nav-group-header {
+  padding: 6px 12px; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--c1); cursor: pointer;
+  user-select: none; display: flex; align-items: center; gap: 6px;
+  border-radius: 6px; transition: background .15s;
+}
+.nav-group-header:hover { background: var(--bg-hover); }
+.nav-group-header::before {
+  content: ""; width: 0; height: 0;
+  border-left: 5px solid var(--c2); border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  transition: transform .2s; transform: rotate(90deg);
+}
+.nav-group.collapsed .nav-group-header::before { transform: rotate(0); }
+.nav-group-children { list-style: none; margin: 2px 0 4px 22px; padding-left: 12px;
+                       border-left: 2px solid var(--border-soft);
+                       max-height: 800px; overflow: hidden;
+                       transition: max-height .25s ease, opacity .2s ease, padding .2s ease;
+                       opacity: 1; }
+.nav-group.collapsed .nav-group-children { max-height: 0; opacity: 0; }
+.nav-group-children a { font-size: 13px; padding: 4px 10px; }
+
+.sidebar-section-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--c3); padding: 14px 18px 4px;
+}
+
+/* ---------- content ---------- */
+.content {
+  margin-left: var(--sidebar-w); margin-top: 56px;
+  max-width: 920px; padding: 36px 56px 80px;
+}
+article h1, article h2, article h3, article h4, article h5 {
+  font-weight: 600; color: var(--c1); margin: 32px 0 12px; line-height: 1.35;
+}
+article h1 { font-size: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-top: 0; }
+article h2 { font-size: 22px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); }
+article h3 { font-size: 18px; }
+article h4 { font-size: 15px; }
+article p, article ul, article ol, article blockquote { margin-bottom: 14px; }
+article ul, article ol { padding-left: 24px; }
+article li { margin-bottom: 4px; }
+article code { background: var(--bg-code); padding: 2px 6px; border-radius: 4px;
+                font-size: 13px; font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+article pre {
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 16px; overflow-x: auto; margin-bottom: 16px;
+  font-size: 13.5px; line-height: 1.55;
+}
+article pre code { background: none; padding: 0; }
+article table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px; }
+article th, article td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+article th { background: var(--bg-code); font-weight: 600; }
+article tr:nth-child(even) { background: var(--bg-stripe); }
+article hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+article blockquote {
+  border-left: 4px solid var(--primary); padding: 6px 16px; color: var(--c2);
+  background: var(--bg-side); border-radius: 0 6px 6px 0;
+}
+
+article .admonition {
+  border-radius: 8px; padding: 12px 18px; margin: 16px 0;
+  border-left: 4px solid var(--note-bd); background: var(--note-bg);
+}
+article .admonition .admonition-title {
+  font-weight: 700; margin: 0 0 4px; font-size: 13px; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--c1);
+}
+article .admonition-warning  { border-left-color: var(--warn-bd); background: var(--warn-bg); }
+article .admonition-caution  { border-left-color: var(--warn-bd); background: var(--warn-bg); }
+article .admonition-tip      { border-left-color: var(--tip-bd);  background: var(--tip-bg); }
+article .admonition-important{ border-left-color: var(--important-bd); background: var(--important-bg); }
+
+article .mermaid { margin: 16px auto; text-align: center; }
+article .toc { background: var(--bg-side); border: 1px solid var(--border); border-radius: 8px; padding: 12px 18px; margin: 16px 0; }
+article .toc > ul { padding-left: 20px; margin: 0; }
+
+article a.headerlink { margin-left: 6px; opacity: 0; }
+article :hover > a.headerlink { opacity: .5; }
+
+footer.page-footer { margin-top: 60px; padding-top: 16px; border-top: 1px solid var(--border);
+                     color: var(--c2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+footer.page-footer a { color: var(--c2); }
+footer.page-footer a:hover { color: var(--primary); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
+  .topbar-toggle { display: inline-block; }
+  .topbar-search { display: none; }
+  .sidebar { transform: translateX(-100%); box-shadow: 2px 0 12px rgba(0,0,0,.08); }
+  .sidebar.open { transform: translateX(0); }
+  .content { margin-left: 0; padding: 28px 22px 60px; }
+}
+</style>
+<script>
+  // Theme bootstrap — runs before <body> so the page never flashes the wrong
+  // colour. Resolves the saved choice ("auto" | "light" | "dark") against the
+  // OS-level `prefers-color-scheme` and writes both values onto <html>:
+  //   data-theme           → what the user chose (drives the toggle UI)
+  //   data-effective-theme → what we actually rendered (drives CSS + hljs)
+  (function() {
+    try {
+      var saved = localStorage.getItem('cookbook-theme');
+      if (saved !== 'light' && saved !== 'dark' && saved !== 'auto') saved = 'auto';
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var effective = saved === 'auto' ? (prefersDark ? 'dark' : 'light') : saved;
+      var html = document.documentElement;
+      html.setAttribute('data-theme', saved);
+      html.setAttribute('data-effective-theme', effective);
+      var l = document.getElementById('hljs-light-css');
+      var d = document.getElementById('hljs-dark-css');
+      if (l) l.media = effective === 'dark' ? 'not all' : 'all';
+      if (d) d.media = effective === 'dark' ? 'all' : 'not all';
+    } catch (e) { /* localStorage may be blocked (private mode, etc.) — leave defaults */ }
+  })();
+</script>
+</head>
+<body data-version="o5.5" data-lang="zh" data-slug="o5.5/deployment/llama-cpp-omni">
+
+<header class="topbar">
+  <button class="topbar-toggle" aria-label="Toggle navigation" onclick="toggleSidebar()">☰</button>
+  <a class="topbar-brand" href="../../index.html">
+    <img src="../../../assets/logos/minicpmv.png" alt="MiniCPM-V">
+    <span class="brand-text">MiniCPM-V & o Cookbook</span>
+  </a>
+  <div class="topbar-search">
+    <input type="search" placeholder="搜索文档…" id="pagefind-search">
+  </div>
+  <nav class="topbar-actions">
+    <button class="topbar-action-btn" id="theme-toggle" type="button" aria-label="切换主题（自动 / 浅色 / 深色）" title="切换主题（自动 / 浅色 / 深色）">
+      <span class="theme-toggle-icon" aria-hidden="true">🌓</span>
+      <span class="theme-toggle-label">自动</span>
+    </button>
+    <a href="https://github.com/OpenSQZ/MiniCPM-V-CookBook" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://huggingface.co/openbmb" target="_blank" rel="noopener">HuggingFace</a>
+    <a href="https://modelscope.cn/organization/OpenBMB" target="_blank" rel="noopener">魔搭社区</a>
+    <a href="https://discord.gg/rftuRMbqzf" target="_blank" rel="noopener">Discord</a>
+    <a href="https://huggingface.co/papers/2509.18154" target="_blank" rel="noopener">技术报告</a>
+  </nav>
+</header>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <a class="sidebar-lang-switch" href="../../../en/o5.5/deployment/llama-cpp-omni.html" rel="alternate" hreflang="en">English</a>
+  </div>
+  <ul class="nav-list">
+  <li><a class="" href="../../index.html">首页</a></li>
+</ul>
+<div class="sidebar-section-title">版本</div>
+<div class="version-switcher">
+  <select id="version-switcher-select">
+    <option value="llama-cpp-omni.html" selected>MiniCPM-o 5.5 [latest]</option>
+    <option value="../../v4.7/overview.html">MiniCPM-V 4.7 [latest]</option>
+    <option value="../../v4.6/overview.html">MiniCPM-V 4.6</option>
+    <option value="../../v4.5/overview.html">MiniCPM-V 4.5</option>
+    <option value="../../o4.5/overview.html">MiniCPM-o 4.5</option>
+    <option value="../../minicpm5/overview.html">MiniCPM 5 [latest-llm]</option>
+    <option value="../../minicpm4_1/overview.html">MiniCPM 4.1</option>
+    <option value="../../minicpm4/overview.html">MiniCPM 4</option>
+    <option value="../../minicpm-sala/overview.html">MiniCPM-SALA [research]</option>
+  </select>
+</div>
+<ul class="nav-list">
+<li><a class="" href="../overview.html">概览</a></li>
+<li class="nav-group"><div class="nav-group-header">部署</div><ul class="nav-group-children"><li><a class="" href="vllm.html">vLLM（单工）</a></li>
+<li><a class="" href="vllm-omni.html">vLLM-Omni（实时双工）</a></li>
+<li><a class="" href="sglang.html">SGLang（SRT）</a></li>
+<li><a class="" href="sglang-omni.html">SGLang-Omni（Chat / 语音 / FC）</a></li>
+<li><a class="" href="llamacpp.html">llama.cpp（文本 + 视觉）</a></li>
+<li><a class="active" href="llama-cpp-omni.html">llama.cpp-omni（端侧全模态）</a></li></ul></li>
+<li class="nav-group"><div class="nav-group-header">量化</div><ul class="nav-group-children"><li><a class="" href="../quantization/gguf.html">GGUF</a></li>
+<li><a class="" href="../quantization/awq.html">AWQ</a></li>
+<li><a class="" href="../quantization/gptq.html">GPTQ</a></li></ul></li>
+</ul>
+<div class="sidebar-section-title">跨版本</div>
+<ul class="nav-list">
+<li class="nav-group"><div class="nav-group-header">微调</div><ul class="nav-group-children"><li><a class="" href="../../shared/finetune/official.html">官方脚本微调</a></li>
+<li><a class="" href="../../shared/finetune/llamafactory.html">LLaMA-Factory</a></li>
+<li><a class="" href="../../shared/finetune/swift.html">SWIFT</a></li>
+<li><a class="" href="../../shared/finetune/align-anything.html">Align-anything</a></li></ul></li>
+</ul>
+</aside>
+
+<main class="content" id="content">
+  <article><h1 id="minicpm-o-5-5-llama-cpp-omni-使用指南">MiniCPM-o 5.5 · llama.cpp-omni 使用指南</h1>
+<p>本文档介绍如何基于公开的 <strong>llama.cpp-omni</strong> 引擎运行 <strong>MiniCPM-o 5.5 全栈</strong>（LLM + 视觉 + 音频 + TTS + Token2Wav），遵循其 <code>docs/SKILL_cn.md</code> 中的部署路径（Apple Silicon / Metal，含 LES 2.0 专家调度）。</p>
+<blockquote>
+<p>以下示例面向 Apple Silicon Mac（在 M5 32 GB 上验证）。引擎本身是标准 CMake 工程，也可在 Linux + CUDA 上编译；差异仅在 Metal 相关调优项。</p>
+</blockquote>
+<p>推理链路分三层，<strong>按顺序部署</strong>：</p>
+<div class="code"><pre><span></span><code>浏览器 → MiniCPM-o 5.5 前端（页面 + 代理）→ gateway/worker（调度）→ llama-omni-server（引擎）
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>来源</th>
+<th>默认端口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>引擎</td>
+<td><a href="https://github.com/tc-mb/llama.cpp-omni">llama.cpp-omni</a>，编译为 <code>llama-omni-server</code></td>
+<td>19095</td>
+</tr>
+<tr>
+<td>Gateway + worker</td>
+<td>MiniCPM-o 5.5 web 栈（<code>gateway.py</code> + <code>worker.py</code>）</td>
+<td>8066/8067、22465</td>
+</tr>
+<tr>
+<td>前端</td>
+<td><a href="https://github.com/OpenBMB/MiniCPM-o-Demo"><code>OpenBMB/MiniCPM-o-Demo</code></a> 的 <code>o5.5</code> 分支，<code>app/start.sh</code></td>
+<td>9529（可配置）</td>
+</tr>
+</tbody>
+</table>
+<p>示例以 <code>&lt;work&gt;</code> 作为部署工作目录，本仓库位于其根目录。端口可改，但三层需保持一致。</p>
+<h2 id="1-前置条件">1. 前置条件</h2>
+<ul>
+<li>Apple Silicon Mac（在 M5 32 GB 上验证；Q4_K_M 权重约 20 GB，建议 ≥32 GB 内存，<strong>同一时间只运行一个引擎实例</strong>）。</li>
+<li>Xcode Command Line Tools、CMake + Ninja、Node.js ≥24。</li>
+<li>≥35 GB 磁盘（权重 + 编译产物）。</li>
+<li>Python 3.12 虚拟环境（gateway/worker 与前端场景服务共用）。</li>
+</ul>
+<p>版本对齐（部署前检查，以仓库自身声明为准）：</p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>当前来源 / 版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>引擎</td>
+<td>本仓库（含解码专家缓存复用、双工语音优先级与 KV surgery token 阈值 —— PR <a href="https://github.com/tc-mb/llama.cpp-omni/pull/207">#207</a>、<a href="https://github.com/tc-mb/llama.cpp-omni/pull/215">#215</a>）</td>
+</tr>
+<tr>
+<td>前端</td>
+<td><code>MiniCPM-o-Demo</code> <code>o5.5</code> 分支（含 <code>--disable-fc</code> 启动参数）</td>
+</tr>
+<tr>
+<td>权重</td>
+<td>MiniCPM-o 5.5 GGUF 发布包，布局见第 2 节</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-权重下载-校验与目录布局">2. 权重下载、校验与目录布局</h2>
+<p>从官方 ModelScope / HuggingFace 发布页将 MiniCPM-o 5.5 GGUF 权重下载到 <code>&lt;work&gt;/models/</code>：</p>
+<div class="code"><pre><span></span><code><span class="c1"># HuggingFace</span>
+huggingface-cli<span class="w"> </span>download<span class="w"> </span>openbmb/MiniCPM-o-5_5-gguf<span class="w"> </span>--local-dir<span class="w"> </span>&lt;work&gt;/models
+
+<span class="c1"># 或 ModelScope</span>
+modelscope<span class="w"> </span>download<span class="w"> </span>--model<span class="w"> </span>OpenBMB/MiniCPM-o-5_5-gguf<span class="w"> </span>--local_dir<span class="w"> </span>&lt;work&gt;/models
+</code></pre></div>
+
+<p>必须保留目录布局（注意目录名严格为 <code>token2wav-gguf/</code>）：</p>
+<div class="code"><pre><span></span><code>&lt;work&gt;/models/
+├── MiniCPM-o-5_5-Q4_K_M.gguf           # LLM 权重（约 20 GB；另有 Q8_0 / BF16）
+├── audio/MiniCPM-o-5_5-audio-F16.gguf
+├── vision/MiniCPM-o-5_5-vision-F16.gguf
+├── tts/MiniCPM-o-5_5-tts-F16.gguf
+├── tts/MiniCPM-o-5_5-projector-F16.gguf
+└── token2wav-gguf/
+    ├── encoder.gguf
+    ├── flow_matching.gguf
+    ├── flow_extra.gguf
+    ├── causal_hift.gguf
+    └── prompt_cache.gguf               # 5-step 默认音色缓存
+</code></pre></div>
+
+<p>说明：</p>
+<ul>
+<li><code>prompt_cache.gguf</code> 必须匹配 <strong>5 步</strong> DiT 配置；10 步缓存会在启动时报错 <code>incompatible prompt cache for 5 DiT steps</code>。</li>
+<li>视觉使用 GGUF + Metal；CoreML / ANE 包在该机器上更慢且 ANE 编译失败，无需使用。</li>
+<li><code>audio/</code>、<code>vision/</code>、<code>tts/</code> 会根据 <code>-m</code> 传入的 LLM 路径自动发现。</li>
+</ul>
+<h2 id="3-编译引擎">3. 编译引擎</h2>
+<div class="code"><pre><span></span><code>cmake<span class="w"> </span>-B<span class="w"> </span>build<span class="w"> </span>-DCMAKE_BUILD_TYPE<span class="o">=</span>Release
+cmake<span class="w"> </span>--build<span class="w"> </span>build<span class="w">          </span><span class="c1"># 产物：build/bin/llama-omni-server、libomni.dylib 等</span>
+</code></pre></div>
+
+<h2 id="4-启动引擎-19095">4. 启动引擎（19095）</h2>
+<div class="code"><pre><span></span><code>./build/bin/llama-omni-server<span class="w"> </span>-m<span class="w"> </span>&lt;work&gt;/models/MiniCPM-o-5_5-Q4_K_M.gguf<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--moe-slot-bank<span class="w"> </span><span class="m">256</span><span class="w"> </span>--moe-decode-window<span class="w"> </span><span class="m">48</span><span class="w"> </span>-ngl<span class="w"> </span><span class="m">99</span><span class="w"> </span>-c<span class="w"> </span><span class="m">16384</span><span class="w"> </span>-b<span class="w"> </span><span class="m">2048</span><span class="w"> </span>-ub<span class="w"> </span><span class="m">512</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-t<span class="w"> </span><span class="m">4</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">123</span><span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">19095</span>
+</code></pre></div>
+
+<p><code>--moe-slot-bank</code> / <code>--moe-decode-window</code> 用于在 35B-A3B MoE 骨干上启用 <strong>LES 2.0</strong> 前瞻专家调度与 slot-bank 复用。</p>
+<p>关键环境变量（实测调优，缺少任一项都会影响流畅度）：</p>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OMNI_TTS_RETRY_FIRST</code></td>
+<td>1</td>
+<td>首音优化：在第二个单元边界刷出较短首窗（首音 2.1 s → 0.9 s，<strong>请勿关闭</strong>）</td>
+</tr>
+<tr>
+<td><code>LLAMA_MOE_KEEP_DECODE</code></td>
+<td>1</td>
+<td>解码专家跨帧缓存复用（命中率 77% → 93%）</td>
+</tr>
+<tr>
+<td><code>LLAMA_MOE_LOOKAHEAD_PREFETCH</code> / <code>LLAMA_MOE_LOOKAHEAD_PREFETCH_DEPTH</code></td>
+<td>1 / 8</td>
+<td>跨层专家预测与预取（深度变量名保留 <code>_PREFETCH_</code>）</td>
+</tr>
+<tr>
+<td><code>LLAMA_MOE_IO_THREADS</code></td>
+<td>8</td>
+<td>专家读取线程数</td>
+</tr>
+<tr>
+<td><code>LLAMA_MOE_F_NOCACHE</code></td>
+<td>0</td>
+<td>与上述解码专家缓存复用配合</td>
+</tr>
+<tr>
+<td><code>OMNI_O5_WINDOW_MODE</code></td>
+<td>capacity</td>
+<td>滑动窗口模式；使用下面两个变量做 token 阈值触发时设为 <code>kv_surgery</code></td>
+</tr>
+<tr>
+<td><code>OMNI_O5_CONTEXT_MAX_TOKENS</code> / <code>OMNI_O5_CONTEXT_LOW_TOKENS</code></td>
+<td>默认均为 0（按单元数触发）</td>
+<td><code>kv_surgery</code> 的 token 阈值：活跃 KV 超过 MAX 时滑动，降到 LOW 以下；需为 <code>n_ctx</code> 留余量</td>
+</tr>
+<tr>
+<td><code>OMNI_O5_EAGER_PCM</code></td>
+<td>1</td>
+<td>提前发送整秒 PCM</td>
+</tr>
+<tr>
+<td><code>OMNI_O5_AUDIO_GRACE_MS</code></td>
+<td>120</td>
+<td>音频宽限期</td>
+</tr>
+<tr>
+<td><code>OMNI_O5_REQUIRE_PROMPT_CACHE</code></td>
+<td>1</td>
+<td>要求 5 步音色缓存</td>
+</tr>
+</tbody>
+</table>
+<p>服务起来后<strong>必须先 POST 一次 <code>omni_init</code></strong> —— 否则引擎不会创建推理上下文（加载模型约需 1–2 分钟；成功返回 <code>"success": true</code>）：</p>
+<div class="code"><pre><span></span><code>curl<span class="w"> </span>-fsS<span class="w"> </span>--max-time<span class="w"> </span><span class="m">300</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;Content-Type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;media_type&quot;:2,&quot;duplex_mode&quot;:true,&quot;use_tts&quot;:true,&quot;fc_mode&quot;:false,&quot;vision_backend&quot;:&quot;metal&quot;,&quot;vision_coreml_model_path&quot;:&quot;&quot;,&quot;output_dir&quot;:&quot;&lt;work&gt;/output&quot;}&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>http://127.0.0.1:19095/v1/stream/omni_init
+<span class="c1"># 日志成功标记：&quot;=== omni_init success&quot;</span>
+</code></pre></div>
+
+<p>仅在需要运行 FC 会话时设置 <code>"fc_mode":true</code>（见第 6 节）。</p>
+<h2 id="5-启动-gateway-worker-8066-8067-22465">5. 启动 gateway / worker（8066/8067 + 22465）</h2>
+<p>使用 Python 3.12 虚拟环境：</p>
+<div class="code"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">O5_DEMO_CONFIG_PATH</span><span class="o">=</span>&lt;web-stack&gt;/config.json
+python<span class="w"> </span>gateway.py<span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">8066</span><span class="w"> </span>--internal-host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--internal-port<span class="w"> </span><span class="m">8067</span><span class="w"> </span>--http<span class="w"> </span><span class="p">&amp;</span>
+python<span class="w"> </span>worker.py<span class="w">  </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">22465</span><span class="w"> </span>--backend-server-url<span class="w"> </span>http://127.0.0.1:19095<span class="w"> </span><span class="p">&amp;</span>
+</code></pre></div>
+
+<p>在 gateway 内部端口上注册 worker。要点：</p>
+<ul>
+<li><strong><code>model_id</code> 必须为 <code>MiniCPM-o-5.5</code></strong> —— 前端硬编码了该模型名，gateway 目录必须匹配，否则 WebSocket 会被拒绝。</li>
+<li><strong>显式声明 <code>capabilities</code></strong>：不能跑 FC 的机器不要带 <code>omni_fc</code>（前端会自动隐藏工具场景）；支持 FC 的部署加上 <code>omni_fc</code> 即可，无需改前端。</li>
+</ul>
+<div class="code"><pre><span></span><code><span class="c1"># worker 在 127.0.0.1:22465，引擎在 19095</span>
+curl<span class="w"> </span>-fsS<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;Content-Type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<span class="s1">  &quot;endpoint&quot;:&quot;127.0.0.1:22465&quot;,&quot;gpu_group&quot;:&quot;metal&quot;,</span>
+<span class="s1">  &quot;labels&quot;:{&quot;model&quot;:&quot;MiniCPM-o-5.5&quot;,&quot;runtime&quot;:&quot;cpp&quot;},</span>
+<span class="s1">  &quot;model_id&quot;:&quot;MiniCPM-o-5.5&quot;,</span>
+<span class="s1">  &quot;model_info&quot;:{&quot;model_id&quot;:&quot;MiniCPM-o-5.5&quot;,&quot;runtime&quot;:&quot;cpp&quot;,&quot;precision&quot;:&quot;Q4_K_M&quot;},</span>
+<span class="s1">  &quot;capabilities&quot;:[&quot;chat&quot;,&quot;streaming&quot;,&quot;half_duplex_audio&quot;,&quot;audio_duplex&quot;,&quot;omni_duplex&quot;]</span>
+<span class="s1">}&#39;</span><span class="w"> </span>http://127.0.0.1:8067/internal/workers/&lt;worker-name&gt;
+</code></pre></div>
+
+<p>worker 为单会话：同一时间只服务一个通话；打开的浏览器标签页会一直占用它。</p>
+<h2 id="6-启动前端-minicpm-o-5-5-fc-开关在这里">6. 启动前端（MiniCPM-o 5.5；FC 开关在这里）</h2>
+<div class="code"><pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>-b<span class="w"> </span>o5.5<span class="w"> </span>https://github.com/OpenBMB/MiniCPM-o-Demo.git
+<span class="nb">cd</span><span class="w"> </span>MiniCPM-o-Demo/app
+bash<span class="w"> </span>scripts/prepare-gallery.sh<span class="w">        </span><span class="c1"># 场景服务依赖（会创建 .venv）</span>
+<span class="nb">cd</span><span class="w"> </span>playground<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
+./start.sh<span class="w"> </span><span class="nb">local</span><span class="w"> </span><span class="m">9529</span><span class="w"> </span>ws://127.0.0.1:8066/v1/realtime<span class="w">              </span><span class="c1"># 完整模式</span>
+./start.sh<span class="w"> </span><span class="nb">local</span><span class="w"> </span><span class="m">9529</span><span class="w"> </span>ws://127.0.0.1:8066/v1/realtime<span class="w"> </span>--disable-fc<span class="w">  </span><span class="c1"># 无 FC 模式</span>
+</code></pre></div>
+
+<ul>
+<li><code>--disable-fc</code> 是<strong>命令行参数</strong>（构建时注入 <code>VITE_PLAYGROUND_ALLOW_FC=0</code>）：隐藏工具开关与 FC 场景，只保留自然对话 / 视频双工。</li>
+<li><strong>32 GB 的 Mac 必须使用 <code>--disable-fc</code></strong>：FC 会话每秒约需 1.25 s 计算量（超出实时预算 25%，语音会卡顿）；普通双工路径约 0.8 s/s，可保持流畅。</li>
+<li>未带 gateway URL 时在页面连接设置中填写；带了则页面会代理到该 gateway（页面可为 HTTPS，gateway 可为 WS）。</li>
+<li>启动脚本会处理端口选择（被占用时自动递增）、场景服务（默认 10032）、<code>vite build</code> 与 <code>vite preview</code>。</li>
+</ul>
+<h2 id="7-验证">7. 验证</h2>
+<div class="code"><pre><span></span><code>curl<span class="w"> </span>-s<span class="w"> </span>http://127.0.0.1:19095/health<span class="w">    </span><span class="c1"># {&quot;engine&quot;:&quot;comni&quot;,&quot;status&quot;:&quot;ok&quot;}</span>
+curl<span class="w"> </span>-s<span class="w"> </span>http://127.0.0.1:22465/health<span class="w">    </span><span class="c1"># &quot;worker_status&quot;:&quot;idle&quot;</span>
+curl<span class="w"> </span>-s<span class="w"> </span>http://127.0.0.1:8066/v1/models<span class="w">  </span><span class="c1"># id=MiniCPM-o-5.5, capabilities.request_types</span>
+curl<span class="w"> </span>-s<span class="w"> </span>http://127.0.0.1:9529/<span class="w">           </span><span class="c1"># 页面可加载</span>
+</code></pre></div>
+
+<p>在浏览器中开始对话后，引擎日志应出现 <code>create_session_octx: ... duplex=1, fc=0</code>（FC 会话为 <code>fc=1</code>）；模型回复包含音频（<code>response.output.delta</code>，<code>kind=audio</code>）。</p>
+<h2 id="8-故障排查">8. 故障排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因与处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>incompatible prompt cache for 5 DiT steps</code></td>
+<td>使用了 10 步缓存；改用 5 步 <code>prompt_cache.gguf</code>（第 2 节）</td>
+</tr>
+<tr>
+<td>前端提示 "当前只支持 MiniCPM-o-5.5"</td>
+<td>gateway 注册的 <code>model_id</code> 不是 <code>MiniCPM-o-5.5</code>；修正注册（第 5 节）</td>
+</tr>
+<tr>
+<td>语音卡顿</td>
+<td>① 会话跑在 FC 模式（引擎日志 <code>fc=1</code> → 前端使用 <code>--disable-fc</code>）② 缺少引擎环境变量（第 4 节）③ prompt cache 不是 5 步</td>
+</tr>
+<tr>
+<td>新会话一直排队</td>
+<td>worker 被占用：<code>curl :22465/health</code> 显示 <code>duplex_active</code>；让占用者关闭标签页，或重启 gateway 栈</td>
+</tr>
+<tr>
+<td><code>ps eww</code> 看不到引擎环境变量</td>
+<td>macOS 会截断显示；以启动脚本 / plist 为准</td>
+</tr>
+<tr>
+<td>内存不足以再开一个引擎</td>
+<td>32 GB 机器只运行一个引擎实例</td>
+</tr>
+</tbody>
+</table>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li>引擎：<a href="https://github.com/tc-mb/llama.cpp-omni">https://github.com/tc-mb/llama.cpp-omni</a>（部署说明：<code>docs/SKILL.md</code> / <code>docs/SKILL_cn.md</code>）</li>
+<li>模型（PyTorch）：<a href="https://huggingface.co/openbmb/MiniCPM-o-5_5">https://huggingface.co/openbmb/MiniCPM-o-5_5</a> · <a href="https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5">https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5</a></li>
+<li>模型（GGUF）：<a href="https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf">https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf</a> · <a href="https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5-gguf">https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5-gguf</a></li>
+<li>前端 / Demo：<a href="https://github.com/OpenBMB/MiniCPM-o-Demo">https://github.com/OpenBMB/MiniCPM-o-Demo</a>（<code>o5.5</code> 分支）</li>
+<li>上游 llama.cpp 文本 + 视觉指南：<a href="llamacpp.html">llama.cpp</a></li>
+</ul></article>
+
+  <footer class="page-footer">
+    <span>© OpenBMB · <a href="https://github.com/OpenSQZ/MiniCPM-V-CookBook">GitHub 仓库</a></span>
+    <span>由 <code>build_docs.py</code> 自动生成</span>
+  </footer>
+</main>
+
+<script>
+  // ----- core UI behaviour (must run even if external CDNs are blocked) -----
+  function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('open');
+  }
+
+  document.querySelectorAll('.nav-group-header').forEach(h => {
+    h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed'));
+  });
+
+  // Close sidebar when clicking a link on mobile.
+  document.querySelectorAll('.sidebar a').forEach(a => {
+    a.addEventListener('click', () => {
+      if (window.innerWidth <= 900) {
+        document.getElementById('sidebar').classList.remove('open');
+      }
+    });
+  });
+
+  // Version switcher dropdown.
+  const verSel = document.getElementById('version-switcher-select');
+  if (verSel) {
+    verSel.addEventListener('change', e => {
+      const target = e.target.value;
+      if (target) window.location.href = target;
+    });
+  }
+
+  // ----- theme toggle (auto → light → dark, persisted in localStorage) -----
+  (function() {
+    var html = document.documentElement;
+    var lang = (document.body.dataset.lang === 'zh') ? 'zh' : 'en';
+    var labels = lang === 'zh'
+      ? { auto: '主题：自动（跟随系统）', light: '主题：浅色', dark: '主题：深色' }
+      : { auto: 'Theme: Auto (follow system)', light: 'Theme: Light', dark: 'Theme: Dark' };
+    var shortLabels = lang === 'zh' ? { auto: '自动', light: '浅色', dark: '深色' }
+                                    : { auto: 'Auto', light: 'Light', dark: 'Dark' };
+    var icons = { auto: '🌓', light: '☀️', dark: '🌙' };
+    var btn = document.getElementById('theme-toggle');
+    var iconEl = btn ? btn.querySelector('.theme-toggle-icon') : null;
+    var labelEl = btn ? btn.querySelector('.theme-toggle-label') : null;
+    var hljsLight = document.getElementById('hljs-light-css');
+    var hljsDark  = document.getElementById('hljs-dark-css');
+    // Stash the original mermaid source so we can re-render after a theme
+    // change (otherwise the diagrams stay in their original colours).
+    document.querySelectorAll('.mermaid').forEach(function(n) {
+      n.setAttribute('data-mermaid-src', n.textContent);
+    });
+    function rerenderMermaid(effective) {
+      if (typeof window.mermaid === 'undefined') return;
+      var nodes = document.querySelectorAll('.mermaid');
+      if (!nodes.length) return;
+      nodes.forEach(function(n) {
+        var src = n.getAttribute('data-mermaid-src');
+        if (src !== null) {
+          n.removeAttribute('data-processed');
+          n.textContent = src;
+        }
+      });
+      try {
+        window.mermaid.initialize({ startOnLoad: false, theme: effective === 'dark' ? 'dark' : 'default', securityLevel: 'loose' });
+        window.mermaid.run({ querySelector: '.mermaid' });
+      } catch (e) { console.warn('mermaid re-run failed:', e); }
+    }
+    function compute(saved) {
+      if (saved === 'light' || saved === 'dark') return saved;
+      return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    function apply(saved, persist) {
+      if (['auto', 'light', 'dark'].indexOf(saved) < 0) saved = 'auto';
+      var effective = compute(saved);
+      html.setAttribute('data-theme', saved);
+      html.setAttribute('data-effective-theme', effective);
+      if (hljsLight) hljsLight.media = effective === 'dark' ? 'not all' : 'all';
+      if (hljsDark)  hljsDark.media  = effective === 'dark' ? 'all' : 'not all';
+      if (btn) {
+        btn.setAttribute('aria-label', labels[saved]);
+        btn.setAttribute('title', labels[saved]);
+        if (iconEl)  iconEl.textContent  = icons[saved];
+        if (labelEl) labelEl.textContent = shortLabels[saved];
+      }
+      rerenderMermaid(effective);
+      if (persist) {
+        try { localStorage.setItem('cookbook-theme', saved); } catch (e) {}
+      }
+    }
+    if (btn) {
+      btn.addEventListener('click', function() {
+        var current = html.getAttribute('data-theme') || 'auto';
+        var next = current === 'auto' ? 'light' : (current === 'light' ? 'dark' : 'auto');
+        apply(next, true);
+      });
+    }
+    // While the user is in 'auto' mode, follow the OS scheme as it changes.
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var handler = function() {
+        if ((html.getAttribute('data-theme') || 'auto') === 'auto') apply('auto', false);
+      };
+      if (mq.addEventListener) mq.addEventListener('change', handler);
+      else if (mq.addListener) mq.addListener(handler);
+    }
+    // Seed the button label/icon to match whatever the bootstrap picked.
+    apply(html.getAttribute('data-theme') || 'auto', false);
+    // Enable CSS transitions only after the first paint, so the initial render
+    // doesn't visibly animate from the wrong colour.
+    requestAnimationFrame(function() {
+      requestAnimationFrame(function() { html.classList.remove('no-transitions'); });
+    });
+  })();
+</script>
+
+<!-- Optional enhancements below. Wrapped so a CDN hiccup never breaks the
+     interactive sidebar / version switcher above. -->
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/core.min.js" onerror="window.__hljsBlocked=true"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/common.min.js" onerror="window.__hljsBlocked=true"></script>
+<script>
+  try { if (typeof hljs !== 'undefined') hljs.highlightAll(); } catch (e) { console.warn('hljs failed:', e); }
+</script>
+<script type="module">
+  try {
+    const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+    window.mermaid = m.default;
+    var initialTheme = document.documentElement.getAttribute('data-effective-theme') === 'dark' ? 'dark' : 'default';
+    m.default.initialize({ startOnLoad: true, theme: initialTheme, securityLevel: 'loose' });
+  } catch (e) { console.warn('mermaid failed:', e); }
+</script>
+<link href="https://cdn.jsdelivr.net/npm/@pagefind/default-ui@1/css/ui.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@pagefind/default-ui@1/npm/index.js"></script>
+<script>
+  // Pagefind is loaded from a relative path emitted at build time.
+  const inp = document.getElementById("pagefind-search");
+  if (inp) {
+    inp.addEventListener("focus", function once() {
+      inp.removeEventListener("focus", once);
+      const root = inp.parentElement;
+      const div = document.createElement("div"); div.id = "search"; root.appendChild(div);
+      new PagefindUI({ element: "#search", showSubResults: true });
+    });
+  }
+</script>
+
+</body>
+</html>

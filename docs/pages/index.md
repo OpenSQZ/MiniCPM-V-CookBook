@@ -4,6 +4,10 @@ Cook up amazing AI applications effortlessly with **MiniCPM-V**, **MiniCPM-o**, 
 
 ## What's new
 
+- 🎉 **MiniCPM-o 5.5** released — the first **native full-duplex omnimodal agent model**: **35B-A3B MoE** (Qwen3.5 hybrid backbone), SigLIP canvas M-RoPE vision, streaming audio + TTS, and full-duplex **Function Calling** (FC Omni Agent) on a 1-second slot timeline.
+  - Overview: [MiniCPM-o 5.5](o5.5/overview.html)
+  - Deployment: [vLLM](o5.5/deployment/vllm.html) · [vLLM-Omni](o5.5/deployment/vllm-omni.html) · [SGLang](o5.5/deployment/sglang.html) · [SGLang-Omni](o5.5/deployment/sglang-omni.html) · [llama.cpp](o5.5/deployment/llamacpp.html) · [llama.cpp-omni](o5.5/deployment/llama-cpp-omni.html)
+  - Quantization: [GGUF](o5.5/quantization/gguf.html) · [AWQ](o5.5/quantization/awq.html) · [GPTQ](o5.5/quantization/gptq.html)
 - 🎉 **MiniCPM-V 4.7** released — two sizes (**1B** dense + **35B-A3B** MoE), SigLIP **canvas M-RoPE** vision tower, 256K context.
   - Inference: [Single-image QA](v4.7/inference/single-image.html) · [Multi-image QA](v4.7/inference/multi-images.html) · [Video](v4.7/inference/video-understanding.html) · [OCR](v4.7/inference/ocr.html) · [PDF](v4.7/inference/pdf-parse.html) · [Grounding](v4.7/inference/grounding.html)
   - Deployment: [vLLM](v4.7/deployment/vllm.html) · [SGLang](v4.7/deployment/sglang.html) · [llama.cpp](v4.7/deployment/llamacpp.html) · [Ollama](v4.7/deployment/ollama.html)
@@ -51,7 +55,8 @@ This cookbook tracks all currently supported MiniCPM releases:
 
 | Version | Status | Modality | Size | Highlights | Context |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **4.5** *(latest)* | Recommended | Image, Video, Audio | 9B | End-to-end omnimodal (vision + speech + TTS), full-duplex streaming | 32K |
+| **5.5** *(latest)* | Recommended | Image, Video, Audio, Speech | 35B-A3B | Native full-duplex omnimodal agent, FC tool calling, LES 2.0 on-device | 256K |
+| 4.5 | Stable | Image, Video, Audio | 9B | End-to-end omnimodal (vision + speech + TTS), full-duplex streaming | 32K |
 
 ### MiniCPM (LLM)
 

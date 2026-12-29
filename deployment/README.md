@@ -9,7 +9,9 @@ Multiple deployment solutions for efficient MiniCPM-o model deployment across di
 | Framework | Performance | Ease of Use | Scalability | Hardware | Best For |
 |-----------|-------------|-------------|-------------|----------|----------|
 | [**vLLM**](./vllm/) | High | Medium | High | GPU | Large-scale production services |
+| [**vLLM-Omni**](./vllm/minicpm-o5_5_vllm_omni.md) | High | Medium | Medium | GPU | Realtime full-duplex speech + FC tools (MiniCPM-o 5.5) |
 | [**SGLang**](./sglang/) | High | Medium | High | GPU | Structured generation tasks |
+| [**SGLang-Omni**](./sglang/minicpm-o5_5_sglang_omni.md) | High | Medium | Medium | GPU | Omni chat / speech / realtime / FC agent (MiniCPM-o) |
 | [**Ollama**](./ollama/) | Medium | Excellent | Medium | CPU/GPU | Personal use, rapid prototyping |
 | [**Llama.cpp**](./llama.cpp/) | Medium | High | Medium | CPU | Edge devices, lightweight deployment |
 | [**pip (ocrcpm)**](./pip/) | Depends on backend | Excellent | Medium | CPU/GPU | Document parsing as an installable SDK |
@@ -78,6 +80,10 @@ of pure weight memory.
 | **MiniCPM-V 4.5**  | 8B     | BF16 / FP16       | vLLM / SGLang | **≥ 18 GB**  |    —       |
 |                    |        | AWQ (int4)        | vLLM          | **≥ 8 GB**   |    —       |
 |                    |        | GGUF Q4_K_M       | llama.cpp / Ollama | ≥ 6 GB  | ≥ 7 GB     |
+| **MiniCPM-o 5.5**  | 35B / ~3B act | BF16 / FP16 | vLLM / SGLang / vLLM-Omni / SGLang-Omni (TP2) | **≥ 80 GB** | — |
+|                    |        | AWQ / GPTQ (int4, compressed-tensors) | vLLM | **≥ 40 GB** | — |
+|                    |        | GGUF Q4_K_M       | llama.cpp / llama.cpp-omni | ≥ 24 GB | ≥ 24 GB |
+|                    |        | GGUF Q3_K_M-imatrix | llama.cpp / llama.cpp-omni | ≥ 18 GB | ≥ 18 GB |
 | **MiniCPM-o 4.5**  | 9B     | BF16 / FP16       | vLLM          | **≥ 20 GB**  |    —       |
 |                    |        | GGUF Q4_K_M       | llama.cpp     | ≥ 7 GB       | ≥ 8 GB     |
 | **MiniCPM-V 4.0**  | 4B     | BF16 / FP16       | vLLM / SGLang | ≥ 10 GB      |    —       |
