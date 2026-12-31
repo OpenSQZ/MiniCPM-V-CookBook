@@ -175,10 +175,11 @@ for name in ("preprocessor_config.json", "special_tokens_map.json", "chat_templa
 copytree(MODEL / "assets", SAVE / "assets")
 ```
 
-Run the script with the isolated import directory on `PYTHONPATH`.
+Run the script with the isolated import directory on `PYTHONPATH`. Set `USE_HUB_KERNELS=0`
+to skip optional kernel downloads during calibration.
 
 ```bash
-PYTHONPATH="$PWD/.o55-imports" python quantize_awq.py
+USE_HUB_KERNELS=0 PYTHONPATH="$PWD/.o55-imports" python quantize_awq.py
 ```
 
 ### Recommended sampling parameters

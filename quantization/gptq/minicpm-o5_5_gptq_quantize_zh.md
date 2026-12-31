@@ -133,10 +133,10 @@ for name in ("preprocessor_config.json", "special_tokens_map.json", "chat_templa
 copytree(MODEL / "assets", SAVE / "assets")
 ```
 
-运行脚本时，用 `PYTHONPATH` 指定工具包所在的目录。
+运行时用 `PYTHONPATH` 指定工具包目录。设置 `USE_HUB_KERNELS=0`，可在校准时跳过可选内核的下载。
 
 ```bash
-PYTHONPATH="$PWD/.o55-imports" python quantize_gptq.py
+USE_HUB_KERNELS=0 PYTHONPATH="$PWD/.o55-imports" python quantize_gptq.py
 ```
 
 ### 推荐采样参数

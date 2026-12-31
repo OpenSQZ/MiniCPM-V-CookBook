@@ -533,8 +533,9 @@ model exports the multimodal weights and the compression configuration together.
 <span class="n">copytree</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">)</span>
 </code></pre></div>
 
-<p>Run the script with the isolated import directory on <code>PYTHONPATH</code>.</p>
-<div class="code"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_awq.py
+<p>Run the script with the isolated import directory on <code>PYTHONPATH</code>. Set <code>USE_HUB_KERNELS=0</code>
+to skip optional kernel downloads during calibration.</p>
+<div class="code"><pre><span></span><code><span class="nv">USE_HUB_KERNELS</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_awq.py
 </code></pre></div>
 
 <h3 id="recommended-sampling-parameters">Recommended sampling parameters</h3>

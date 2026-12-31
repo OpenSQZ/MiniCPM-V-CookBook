@@ -494,8 +494,8 @@ hf<span class="w"> </span>download<span class="w"> </span>openbmb/MiniCPM-o-5_5<
 <span class="n">copytree</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">)</span>
 </code></pre></div>
 
-<p>运行脚本时，用 <code>PYTHONPATH</code> 指定工具包所在的目录。</p>
-<div class="code"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_gptq.py
+<p>运行时用 <code>PYTHONPATH</code> 指定工具包目录。设置 <code>USE_HUB_KERNELS=0</code>，可在校准时跳过可选内核的下载。</p>
+<div class="code"><pre><span></span><code><span class="nv">USE_HUB_KERNELS</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_gptq.py
 </code></pre></div>
 
 <h3 id="推荐采样参数">推荐采样参数</h3>
