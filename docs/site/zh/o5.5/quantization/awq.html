@@ -441,82 +441,97 @@ modelscope<span class="w"> </span>download<span class="w"> </span>--model<span c
 <span class="nb">print</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">outputs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
 </code></pre></div>
 
-<h2 id="方式二-使用-llm-compressor-自行量化">方式二 —— 使用 llm-compressor 自行量化</h2>
-<h3 id="1-安装">1. 安装</h3>
-<div class="code"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>llmcompressor
+<h2 id="方式二-使用-llm-compressor-量化路由专家">方式二 —— 使用 llm-compressor 量化路由专家</h2>
+<h3 id="1-准备独立环境">1. 准备独立环境</h3>
+<p>请在支持 CUDA 的 Linux 机器上使用全新的 Python 3.12 环境，在空目录中操作。
+为原始权重、量化权重和配套资源预留磁盘空间。
+显存需要能容纳 BF16 模型和校准缓冲区。启用 <code>trust_remote_code</code> 前，请先检查指定版本的模型代码。</p>
+<p>Transformers 加载模型时会检查 <code>minicpmo</code>。由于 <code>minicpmo-utils</code> 2.0.5 固定使用 Pillow 10.4.0，
+而 llmcompressor 0.16.0 要求 Pillow 12 或以上版本，文本校准时把工具包单独安装到一个目录，
+跳过其多媒体依赖。推理请另用独立环境。</p>
+<div class="code"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;llmcompressor==0.16.0&quot;</span><span class="w"> </span><span class="s2">&quot;transformers==5.27.0&quot;</span><span class="w"> </span><span class="s2">&quot;datasets==5.2.0&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="s2">&quot;torch==2.14.0&quot;</span><span class="w"> </span><span class="s2">&quot;accelerate==1.15.0&quot;</span><span class="w"> </span>librosa<span class="w"> </span>soundfile
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--no-deps<span class="w"> </span>--target<span class="w"> </span>./.o55-imports<span class="w"> </span><span class="s2">&quot;minicpmo-utils==2.0.5&quot;</span>
+hf<span class="w"> </span>download<span class="w"> </span>openbmb/MiniCPM-o-5_5<span class="w"> </span>--revision<span class="w"> </span>18ef3e5c94ad00c99fe984c8c111eda0d83c0152<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--local-dir<span class="w"> </span>./MiniCPM-o-5_5
 </code></pre></div>
 
-<blockquote>
-<p>MiniCPM-o 的动态建模代码在音频路径会导入 <code>librosa</code> / <code>soundfile</code>，即使只做文本量化也会触发
-导入检查。可以安装它们，或按下面配方在导入前做 stub。</p>
-</blockquote>
-<h3 id="2-配方">2. 配方</h3>
-<p>配方仅量化路由 MoE 专家的 <code>nn.Linear</code>，其余全部保持 BF16：</p>
-<div class="code"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor</span><span class="w"> </span><span class="kn">import</span> <span class="n">oneshot</span>
+<h3 id="2-校准语言模型并保存完整权重">2. 校准语言模型并保存完整权重</h3>
+<p><a href="https://huggingface.co/openbmb/MiniCPM-o-5_5-AWQ/blob/a1b37521fc2b1d51a04392cca903d697b2373fae/recipe.yaml">发布版 AWQ 参数</a>
+提到四组自定义映射，未列出具体匹配规则。示例只在每个路由专家内部做一组
+<code>up_proj</code> 到 <code>down_proj</code> 的平滑，不改动共享的归一化层和路由器，也不复现发布版的导出后修正。
+如需使用发布版权重，请按方式一操作。</p>
+<p>把分词后的 <code>Dataset</code> 传给 <code>oneshot</code>。文本批次可直接传给 <code>model.llm</code>，因此目标模块名从
+<code>model.layers</code> 开始匹配。只有路由专家的三个投影使用 W4A16，该预设的分组大小已经是 128。
+在外层模型上注册保存钩子，将各模态权重和压缩配置一起导出。</p>
+<p>将以下代码保存为当前目录下的 <code>quantize_awq.py</code>。</p>
+<div class="code"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">shutil</span><span class="w"> </span><span class="kn">import</span> <span class="n">copy2</span><span class="p">,</span> <span class="n">copytree</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">load_dataset</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor</span><span class="w"> </span><span class="kn">import</span> <span class="n">oneshot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.modifiers.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantizationModifier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.modifiers.transform.awq</span><span class="w"> </span><span class="kn">import</span> <span class="n">AWQMapping</span><span class="p">,</span> <span class="n">AWQModifier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.transformers.compression.compressed_tensors_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">modify_save_pretrained</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoModel</span><span class="p">,</span> <span class="n">AutoTokenizer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_dataset</span>
 
-<span class="n">MODEL</span> <span class="o">=</span> <span class="s2">&quot;openbmb/MiniCPM-o-5_5&quot;</span>
-<span class="n">SAVE</span> <span class="o">=</span> <span class="s2">&quot;./MiniCPM-o-5_5-AWQ&quot;</span>
-
-<span class="c1"># 30,720 个路由专家 linear：40 层 x 256 专家 x (gate_proj, up_proj, down_proj)</span>
-<span class="n">EXPERT_TARGETS</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.experts\.\d+\.(gate_proj|up_proj|down_proj)$&quot;</span>
-
-<span class="n">IGNORE</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.lm_head.*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.embed_tokens.*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^vpm\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^vit_merger\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^resampler\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^apm\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^audio_projection_layer\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^audio_avg_pooler\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^tts\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.self_attn\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.linear_attn\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.gate$&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.shared_expert.*&quot;</span><span class="p">,</span>
-<span class="p">]</span>
+<span class="n">MODEL</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;MiniCPM-o-5_5&quot;</span><span class="p">)</span>
+<span class="n">SAVE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;MiniCPM-o-5_5-AWQ-custom&quot;</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">SAVE</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+    <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span><span class="n">SAVE</span><span class="p">)</span>
 
 <span class="n">model</span> <span class="o">=</span> <span class="n">AutoModel</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">trust_remote_code</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span> <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">)</span>
 <span class="n">tokenizer</span> <span class="o">=</span> <span class="n">AutoTokenizer</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">trust_remote_code</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">text_model</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">llm</span>
+<span class="n">text_model</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">name_or_path</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">MODEL</span><span class="p">)</span>
 
-<span class="c1"># 校准数据：用 MiniCPM-o 对话模板（system/user/assistant, add_generation_prompt=True）</span>
-<span class="c1"># 格式化 tatsu-lab/alpaca，32 条样本 x 256 tokens</span>
+<span class="n">num_samples</span><span class="p">,</span> <span class="n">max_length</span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">256</span>
 <span class="n">ds</span> <span class="o">=</span> <span class="n">load_dataset</span><span class="p">(</span><span class="s2">&quot;tatsu-lab/alpaca&quot;</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">&quot;train&quot;</span><span class="p">)</span>
-<span class="n">calib</span> <span class="o">=</span> <span class="p">[</span>
+<span class="n">prompts</span> <span class="o">=</span> <span class="p">[</span>
     <span class="n">tokenizer</span><span class="o">.</span><span class="n">apply_chat_template</span><span class="p">(</span>
-        <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="s2">&quot;instruction&quot;</span><span class="p">]}],</span>
-        <span class="n">tokenize</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">add_generation_prompt</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;instruction&quot;</span><span class="p">]}],</span>
+        <span class="n">tokenize</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">add_generation_prompt</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">32</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">num_samples</span><span class="p">))</span>
+<span class="p">]</span>
+<span class="n">calib</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
+    <span class="n">tokenizer</span><span class="p">(</span><span class="n">prompts</span><span class="p">,</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">truncation</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="n">max_length</span><span class="p">)</span>
+<span class="p">)</span>
+
+<span class="n">EXPERT</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">&quot;re:^model\.layers\.\d+\.mlp\.experts\.\d+\.&quot;</span>
+<span class="n">targets</span> <span class="o">=</span> <span class="p">[</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="sa">r</span><span class="s2">&quot;(gate_proj|up_proj|down_proj)$&quot;</span><span class="p">]</span>
+<span class="n">recipe</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">AWQModifier</span><span class="p">(</span>
+        <span class="n">mappings</span><span class="o">=</span><span class="p">[</span><span class="n">AWQMapping</span><span class="p">(</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="s2">&quot;up_proj$&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="s2">&quot;down_proj$&quot;</span><span class="p">])],</span>
+        <span class="n">duo_scaling</span><span class="o">=</span><span class="s2">&quot;both&quot;</span><span class="p">,</span>
+        <span class="n">n_grid</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">QuantizationModifier</span><span class="p">(</span><span class="n">targets</span><span class="o">=</span><span class="n">targets</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">&quot;W4A16&quot;</span><span class="p">),</span>
 <span class="p">]</span>
 
-<span class="n">recipe</span> <span class="o">=</span> <span class="n">QuantizationModifier</span><span class="p">(</span>
-    <span class="n">targets</span><span class="o">=</span><span class="s2">&quot;Linear&quot;</span><span class="p">,</span>
-    <span class="n">scheme</span><span class="o">=</span><span class="s2">&quot;W4A16&quot;</span><span class="p">,</span>
-    <span class="n">group_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
-    <span class="n">ignore</span><span class="o">=</span><span class="n">IGNORE</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># 使用 llm-compressor 的 AWQ 映射路径（duo_scaling=&quot;both&quot;, n_grid=10），</span>
-<span class="c1"># 作用域限制在 llm.model.* 的路由专家。</span>
 <span class="n">oneshot</span><span class="p">(</span>
-    <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">text_model</span><span class="p">,</span>
+    <span class="n">processor</span><span class="o">=</span><span class="n">tokenizer</span><span class="p">,</span>
+    <span class="n">trust_remote_code_model</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">recipe</span><span class="o">=</span><span class="n">recipe</span><span class="p">,</span>
     <span class="n">dataset</span><span class="o">=</span><span class="n">calib</span><span class="p">,</span>
-    <span class="n">num_calibration_samples</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
-    <span class="n">max_seq_length</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
+    <span class="n">num_calibration_samples</span><span class="o">=</span><span class="n">num_samples</span><span class="p">,</span>
+    <span class="n">max_seq_length</span><span class="o">=</span><span class="n">max_length</span><span class="p">,</span>
 <span class="p">)</span>
 
+<span class="n">modify_save_pretrained</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 <span class="n">model</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">SAVE</span><span class="p">,</span> <span class="n">save_compressed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">tokenizer</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">SAVE</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;preprocessor_config.json&quot;</span><span class="p">,</span> <span class="s2">&quot;special_tokens_map.json&quot;</span><span class="p">,</span> <span class="s2">&quot;chat_template.jinja&quot;</span><span class="p">):</span>
+    <span class="n">copy2</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="n">name</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span>
+<span class="n">copytree</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">)</span>
 </code></pre></div>
 
-<blockquote>
-<p>发布版 <code>-AWQ</code> 使用的完整配方随仓库提供（<code>recipe.yaml</code>：<code>method: AWQ</code>、<code>scheme: W4A16</code>、
-<code>format: pack-quantized</code>、<code>group_size: 128</code>、<code>num_bits: 4</code>、<code>symmetric: true</code>）。</p>
-</blockquote>
+<p>运行脚本时，用 <code>PYTHONPATH</code> 指定工具包所在的目录。</p>
+<div class="code"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_awq.py
+</code></pre></div>
+
 <h3 id="推荐采样参数">推荐采样参数</h3>
 <p><code>temperature=0.6</code>、<code>top_p=0.95</code>、<code>top_k=20</code>、<code>stop_token_ids=[248044, 248046]</code>。</p></article>
 

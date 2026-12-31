@@ -443,84 +443,100 @@ modelscope<span class="w"> </span>download<span class="w"> </span>--model<span c
 <span class="nb">print</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">outputs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
 </code></pre></div>
 
-<h2 id="method-2-quantize-yourself-with-llm-compressor">Method 2 — Quantize yourself with llm-compressor</h2>
-<h3 id="1-install">1. Install</h3>
-<div class="code"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>llmcompressor
+<h2 id="method-2-quantize-routed-experts-with-llm-compressor">Method 2 — Quantize routed experts with llm-compressor</h2>
+<h3 id="1-prepare-a-separate-environment">1. Prepare a separate environment</h3>
+<p>Use a fresh Python 3.12 environment on Linux with CUDA and start in an empty directory.
+Allow disk space for both checkpoints and the bundled assets, plus enough GPU memory for
+BF16 weights and calibration buffers. Review the pinned model code before enabling <code>trust_remote_code</code>.</p>
+<p>Transformers checks for <code>minicpmo</code> when loading the model. <code>minicpmo-utils</code> 2.0.5 pins
+Pillow 10.4.0 while llmcompressor 0.16.0 requires Pillow 12 or newer. For text calibration,
+install the utility package in a separate import directory without its multimedia dependencies.
+Use a separate environment for inference.</p>
+<div class="code"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;llmcompressor==0.16.0&quot;</span><span class="w"> </span><span class="s2">&quot;transformers==5.27.0&quot;</span><span class="w"> </span><span class="s2">&quot;datasets==5.2.0&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="s2">&quot;torch==2.14.0&quot;</span><span class="w"> </span><span class="s2">&quot;accelerate==1.15.0&quot;</span><span class="w"> </span>librosa<span class="w"> </span>soundfile
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--no-deps<span class="w"> </span>--target<span class="w"> </span>./.o55-imports<span class="w"> </span><span class="s2">&quot;minicpmo-utils==2.0.5&quot;</span>
+hf<span class="w"> </span>download<span class="w"> </span>openbmb/MiniCPM-o-5_5<span class="w"> </span>--revision<span class="w"> </span>18ef3e5c94ad00c99fe984c8c111eda0d83c0152<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--local-dir<span class="w"> </span>./MiniCPM-o-5_5
 </code></pre></div>
 
-<blockquote>
-<p>MiniCPM-o's dynamic modeling code imports <code>librosa</code> / <code>soundfile</code> in audio paths even for
-text-only quantization. Either install them, or stub them out (<code>transformers</code> import checker
-must not reject the dynamic module) as in the <code>llm-compressor</code> recipe below.</p>
-</blockquote>
-<h3 id="2-recipe">2. Recipe</h3>
-<p>The recipe targets only the routed MoE expert <code>nn.Linear</code> modules and keeps everything else in BF16:</p>
-<div class="code"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor</span><span class="w"> </span><span class="kn">import</span> <span class="n">oneshot</span>
+<h3 id="2-calibrate-the-language-model-and-save-the-full-checkpoint">2. Calibrate the language model and save the full checkpoint</h3>
+<p>The <a href="https://huggingface.co/openbmb/MiniCPM-o-5_5-AWQ/blob/a1b37521fc2b1d51a04392cca903d697b2373fae/recipe.yaml">released AWQ settings</a>
+mention four custom mapping groups without listing their patterns. This example uses one
+mapping within each routed expert, from <code>up_proj</code> to <code>down_proj</code>. It leaves the shared
+normalization and router alone and does not reproduce the release's post-export corrections.
+Use Method 1 for the published weights.</p>
+<p>Pass a tokenized <code>Dataset</code> to <code>oneshot</code>. The text batches match <code>model.llm</code>, so the
+target names start at <code>model.layers</code>. Only the routed experts' three projections
+use W4A16. The preset already sets the group size to 128. The save hook on the outer
+model exports the multimodal weights and the compression configuration together.</p>
+<p>Save the following as <code>quantize_awq.py</code> in the working directory.</p>
+<div class="code"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">shutil</span><span class="w"> </span><span class="kn">import</span> <span class="n">copy2</span><span class="p">,</span> <span class="n">copytree</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">load_dataset</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor</span><span class="w"> </span><span class="kn">import</span> <span class="n">oneshot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.modifiers.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantizationModifier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.modifiers.transform.awq</span><span class="w"> </span><span class="kn">import</span> <span class="n">AWQMapping</span><span class="p">,</span> <span class="n">AWQModifier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">llmcompressor.transformers.compression.compressed_tensors_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">modify_save_pretrained</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoModel</span><span class="p">,</span> <span class="n">AutoTokenizer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_dataset</span>
 
-<span class="n">MODEL</span> <span class="o">=</span> <span class="s2">&quot;openbmb/MiniCPM-o-5_5&quot;</span>
-<span class="n">SAVE</span> <span class="o">=</span> <span class="s2">&quot;./MiniCPM-o-5_5-AWQ&quot;</span>
-
-<span class="c1"># 30,720 routed-expert linears: 40 layers x 256 experts x (gate_proj, up_proj, down_proj)</span>
-<span class="n">EXPERT_TARGETS</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.experts\.\d+\.(gate_proj|up_proj|down_proj)$&quot;</span>
-
-<span class="n">IGNORE</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.lm_head.*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.embed_tokens.*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^vpm\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^vit_merger\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^resampler\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^apm\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^audio_projection_layer\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^audio_avg_pooler\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^tts\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.self_attn\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.linear_attn\..*&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.gate$&quot;</span><span class="p">,</span>
-    <span class="sa">r</span><span class="s2">&quot;re:^llm\.model\.layers\.\d+\.mlp\.shared_expert.*&quot;</span><span class="p">,</span>
-<span class="p">]</span>
+<span class="n">MODEL</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;MiniCPM-o-5_5&quot;</span><span class="p">)</span>
+<span class="n">SAVE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;MiniCPM-o-5_5-AWQ-custom&quot;</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">SAVE</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+    <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span><span class="n">SAVE</span><span class="p">)</span>
 
 <span class="n">model</span> <span class="o">=</span> <span class="n">AutoModel</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">trust_remote_code</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span> <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">)</span>
 <span class="n">tokenizer</span> <span class="o">=</span> <span class="n">AutoTokenizer</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">trust_remote_code</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">text_model</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">llm</span>
+<span class="n">text_model</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">name_or_path</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">MODEL</span><span class="p">)</span>
 
-<span class="c1"># Calibration: tatsu-lab/alpaca formatted with the MiniCPM-o chat template</span>
-<span class="c1"># (system/user/assistant, add_generation_prompt=True), 32 samples x 256 tokens</span>
+<span class="n">num_samples</span><span class="p">,</span> <span class="n">max_length</span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">256</span>
 <span class="n">ds</span> <span class="o">=</span> <span class="n">load_dataset</span><span class="p">(</span><span class="s2">&quot;tatsu-lab/alpaca&quot;</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">&quot;train&quot;</span><span class="p">)</span>
-<span class="n">calib</span> <span class="o">=</span> <span class="p">[</span>
+<span class="n">prompts</span> <span class="o">=</span> <span class="p">[</span>
     <span class="n">tokenizer</span><span class="o">.</span><span class="n">apply_chat_template</span><span class="p">(</span>
-        <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="s2">&quot;instruction&quot;</span><span class="p">]}],</span>
-        <span class="n">tokenize</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">add_generation_prompt</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;instruction&quot;</span><span class="p">]}],</span>
+        <span class="n">tokenize</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">add_generation_prompt</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">32</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">num_samples</span><span class="p">))</span>
+<span class="p">]</span>
+<span class="n">calib</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
+    <span class="n">tokenizer</span><span class="p">(</span><span class="n">prompts</span><span class="p">,</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">truncation</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="n">max_length</span><span class="p">)</span>
+<span class="p">)</span>
+
+<span class="n">EXPERT</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">&quot;re:^model\.layers\.\d+\.mlp\.experts\.\d+\.&quot;</span>
+<span class="n">targets</span> <span class="o">=</span> <span class="p">[</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="sa">r</span><span class="s2">&quot;(gate_proj|up_proj|down_proj)$&quot;</span><span class="p">]</span>
+<span class="n">recipe</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">AWQModifier</span><span class="p">(</span>
+        <span class="n">mappings</span><span class="o">=</span><span class="p">[</span><span class="n">AWQMapping</span><span class="p">(</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="s2">&quot;up_proj$&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">EXPERT</span> <span class="o">+</span> <span class="s2">&quot;down_proj$&quot;</span><span class="p">])],</span>
+        <span class="n">duo_scaling</span><span class="o">=</span><span class="s2">&quot;both&quot;</span><span class="p">,</span>
+        <span class="n">n_grid</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">QuantizationModifier</span><span class="p">(</span><span class="n">targets</span><span class="o">=</span><span class="n">targets</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">&quot;W4A16&quot;</span><span class="p">),</span>
 <span class="p">]</span>
 
-<span class="n">recipe</span> <span class="o">=</span> <span class="n">QuantizationModifier</span><span class="p">(</span>
-    <span class="n">targets</span><span class="o">=</span><span class="s2">&quot;Linear&quot;</span><span class="p">,</span>
-    <span class="n">scheme</span><span class="o">=</span><span class="s2">&quot;W4A16&quot;</span><span class="p">,</span>
-    <span class="n">group_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
-    <span class="n">ignore</span><span class="o">=</span><span class="n">IGNORE</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># Use the llm-compressor AWQ mapping path (duo_scaling=&quot;both&quot;, n_grid=10),</span>
-<span class="c1"># scoped to llm.model.* routed experts.</span>
 <span class="n">oneshot</span><span class="p">(</span>
-    <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">text_model</span><span class="p">,</span>
+    <span class="n">processor</span><span class="o">=</span><span class="n">tokenizer</span><span class="p">,</span>
+    <span class="n">trust_remote_code_model</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">recipe</span><span class="o">=</span><span class="n">recipe</span><span class="p">,</span>
     <span class="n">dataset</span><span class="o">=</span><span class="n">calib</span><span class="p">,</span>
-    <span class="n">num_calibration_samples</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
-    <span class="n">max_seq_length</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
+    <span class="n">num_calibration_samples</span><span class="o">=</span><span class="n">num_samples</span><span class="p">,</span>
+    <span class="n">max_seq_length</span><span class="o">=</span><span class="n">max_length</span><span class="p">,</span>
 <span class="p">)</span>
 
+<span class="n">modify_save_pretrained</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 <span class="n">model</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">SAVE</span><span class="p">,</span> <span class="n">save_compressed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="n">tokenizer</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">SAVE</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;preprocessor_config.json&quot;</span><span class="p">,</span> <span class="s2">&quot;special_tokens_map.json&quot;</span><span class="p">,</span> <span class="s2">&quot;chat_template.jinja&quot;</span><span class="p">):</span>
+    <span class="n">copy2</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="n">name</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span>
+<span class="n">copytree</span><span class="p">(</span><span class="n">MODEL</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">,</span> <span class="n">SAVE</span> <span class="o">/</span> <span class="s2">&quot;assets&quot;</span><span class="p">)</span>
 </code></pre></div>
 
-<blockquote>
-<p>The exact recipe used for the released <code>-AWQ</code> checkpoint is shipped as <code>recipe.yaml</code> in that
-repository (<code>method: AWQ</code>, <code>scheme: W4A16</code>, <code>format: pack-quantized</code>, <code>group_size: 128</code>,
-<code>num_bits: 4</code>, <code>symmetric: true</code>).</p>
-</blockquote>
+<p>Run the script with the isolated import directory on <code>PYTHONPATH</code>.</p>
+<div class="code"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.o55-imports&quot;</span><span class="w"> </span>python<span class="w"> </span>quantize_awq.py
+</code></pre></div>
+
 <h3 id="recommended-sampling-parameters">Recommended sampling parameters</h3>
 <p><code>temperature=0.6</code>, <code>top_p=0.95</code>, <code>top_k=20</code>, <code>stop_token_ids=[248044, 248046]</code>.</p></article>
 

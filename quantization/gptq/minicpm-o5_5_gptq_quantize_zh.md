@@ -45,79 +45,99 @@ out = llm.chat(
 print(out[0].outputs[0].text)
 ```
 
-## 方式二 —— 使用 llm-compressor 自行量化
+## 方式二 —— 使用 llm-compressor 量化路由专家
 
-### 1. 安装
+### 1. 准备独立环境
+
+请在支持 CUDA 的 Linux 机器上使用全新的 Python 3.12 环境，在空目录中操作。
+为原始权重、量化权重和配套资源预留磁盘空间。
+显存需要能容纳 BF16 模型和校准缓冲区。启用 `trust_remote_code` 前，请先检查指定版本的模型代码。
+
+Transformers 加载模型时会检查 `minicpmo`。由于 `minicpmo-utils` 2.0.5 固定使用 Pillow 10.4.0，
+而 llmcompressor 0.16.0 要求 Pillow 12 或以上版本，文本校准时把工具包单独安装到一个目录，
+跳过其多媒体依赖。推理请另用独立环境。
 
 ```bash
-pip install llmcompressor
+python -m pip install "llmcompressor==0.16.0" "transformers==5.27.0" "datasets==5.2.0" \
+    "torch==2.14.0" "accelerate==1.15.0" librosa soundfile
+python -m pip install --no-deps --target ./.o55-imports "minicpmo-utils==2.0.5"
+hf download openbmb/MiniCPM-o-5_5 --revision 18ef3e5c94ad00c99fe984c8c111eda0d83c0152 \
+    --local-dir ./MiniCPM-o-5_5
 ```
 
-### 2. 配方
+### 2. 校准语言模型并保存完整权重
 
-量化范围与 AWQ 相同：仅 30,720 个路由专家 `nn.Linear`，其余保持 BF16。校准数据为
-`tatsu-lab/alpaca` + MiniCPM-o 对话模板（GPTQ 用 512 条 × 2048 tokens），`block_size=128`、
-`dampening_frac=0.01`。
+[发布版 GPTQ 参数](https://huggingface.co/openbmb/MiniCPM-o-5_5-GPTQ/blob/464196aaa4baf49d33b5dd538f2595522d0123b6/recipe.yaml)
+记录了量化和校准设置。示例使用 `GPTQModifier` 默认的块大小 128，设置 `dampening_frac=0.01`，
+取 512 条 Alpaca 指令套用聊天模板，每条最多保留 2,048 个 token。
+
+把分词后的 `Dataset` 传给 `oneshot`。文本批次可直接传给 `model.llm`，因此目标模块名从
+`model.layers` 开始匹配。只有路由专家的三个投影使用 W4A16，该预设的分组大小已经是 128。
+在外层模型上注册保存钩子，将各模态权重和压缩配置一起导出。
+
+将以下代码保存为当前目录下的 `quantize_gptq.py`。
 
 ```python
+from pathlib import Path
+from shutil import copy2, copytree
+
+from datasets import Dataset, load_dataset
 from llmcompressor import oneshot
 from llmcompressor.modifiers.quantization import GPTQModifier
+from llmcompressor.transformers.compression.compressed_tensors_utils import modify_save_pretrained
 from transformers import AutoModel, AutoTokenizer
-from datasets import load_dataset
 
-MODEL = "openbmb/MiniCPM-o-5_5"
-SAVE = "./MiniCPM-o-5_5-GPTQ"
-
-IGNORE = [
-    r"re:^llm\.lm_head.*",
-    r"re:^llm\.model\.embed_tokens.*",
-    r"re:^vpm\..*",
-    r"re:^vit_merger\..*",
-    r"re:^resampler\..*",
-    r"re:^apm\..*",
-    r"re:^audio_projection_layer\..*",
-    r"re:^audio_avg_pooler\..*",
-    r"re:^tts\..*",
-    r"re:^llm\.model\.layers\.\d+\.self_attn\..*",
-    r"re:^llm\.model\.layers\.\d+\.linear_attn\..*",
-    r"re:^llm\.model\.layers\.\d+\.mlp\.gate$",
-    r"re:^llm\.model\.layers\.\d+\.mlp\.shared_expert.*",
-]
+MODEL = Path("MiniCPM-o-5_5")
+SAVE = Path("MiniCPM-o-5_5-GPTQ-custom")
+if SAVE.exists():
+    raise FileExistsError(SAVE)
 
 model = AutoModel.from_pretrained(MODEL, trust_remote_code=True, dtype="auto", device_map="auto")
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
+text_model = model.llm
+text_model.config.name_or_path = str(MODEL)
 
+num_samples, max_length = 512, 2048
 ds = load_dataset("tatsu-lab/alpaca", split="train")
-calib = [
+prompts = [
     tokenizer.apply_chat_template(
-        [{"role": "user", "content": x["instruction"]}],
-        tokenize=False, add_generation_prompt=True,
+        [{"role": "user", "content": row["instruction"]}],
+        tokenize=False,
+        add_generation_prompt=True,
     )
-    for x in ds.select(range(512))
+    for row in ds.select(range(num_samples))
 ]
-
-recipe = GPTQModifier(
-    targets="Linear",
-    scheme="W4A16",
-    group_size=128,
-    ignore=IGNORE,
-    dampening_frac=0.01,
+calib = Dataset.from_dict(
+    tokenizer(prompts, add_special_tokens=False, truncation=True, max_length=max_length)
 )
+
+EXPERT = r"re:^model\.layers\.\d+\.mlp\.experts\.\d+\."
+targets = [EXPERT + r"(gate_proj|up_proj|down_proj)$"]
+recipe = GPTQModifier(targets=targets, scheme="W4A16", dampening_frac=0.01)
+
 oneshot(
-    model=model,
+    model=text_model,
+    processor=tokenizer,
+    trust_remote_code_model=True,
     recipe=recipe,
     dataset=calib,
-    num_calibration_samples=512,
-    max_seq_length=2048,
+    num_calibration_samples=num_samples,
+    max_seq_length=max_length,
 )
 
+modify_save_pretrained(model)
 model.save_pretrained(SAVE, save_compressed=True)
 tokenizer.save_pretrained(SAVE)
+for name in ("preprocessor_config.json", "special_tokens_map.json", "chat_template.jinja"):
+    copy2(MODEL / name, SAVE / name)
+copytree(MODEL / "assets", SAVE / "assets")
 ```
 
-> 发布版 `-GPTQ` 使用的完整配方随仓库提供（`recipe.yaml`：`method: GPTQ`、`scheme: W4A16`、
-> `format: pack-quantized`、`group_size: 128`、`num_bits: 4`、`symmetric: true`、
-> `block_size: 128`、`dampening_frac: 0.01`）。
+运行脚本时，用 `PYTHONPATH` 指定工具包所在的目录。
+
+```bash
+PYTHONPATH="$PWD/.o55-imports" python quantize_gptq.py
+```
 
 ### 推荐采样参数
 

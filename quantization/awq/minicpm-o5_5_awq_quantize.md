@@ -75,87 +75,111 @@ out = llm.chat(
 print(out[0].outputs[0].text)
 ```
 
-## Method 2 — Quantize yourself with llm-compressor
+## Method 2 — Quantize routed experts with llm-compressor
 
-### 1. Install
+### 1. Prepare a separate environment
+
+Use a fresh Python 3.12 environment on Linux with CUDA and start in an empty directory.
+Allow disk space for both checkpoints and the bundled assets, plus enough GPU memory for
+BF16 weights and calibration buffers. Review the pinned model code before enabling `trust_remote_code`.
+
+Transformers checks for `minicpmo` when loading the model. `minicpmo-utils` 2.0.5 pins
+Pillow 10.4.0 while llmcompressor 0.16.0 requires Pillow 12 or newer. For text calibration,
+install the utility package in a separate import directory without its multimedia dependencies.
+Use a separate environment for inference.
 
 ```bash
-pip install llmcompressor
+python -m pip install "llmcompressor==0.16.0" "transformers==5.27.0" "datasets==5.2.0" \
+    "torch==2.14.0" "accelerate==1.15.0" librosa soundfile
+python -m pip install --no-deps --target ./.o55-imports "minicpmo-utils==2.0.5"
+hf download openbmb/MiniCPM-o-5_5 --revision 18ef3e5c94ad00c99fe984c8c111eda0d83c0152 \
+    --local-dir ./MiniCPM-o-5_5
 ```
 
-> MiniCPM-o's dynamic modeling code imports `librosa` / `soundfile` in audio paths even for
-> text-only quantization. Either install them, or stub them out (`transformers` import checker
-> must not reject the dynamic module) as in the `llm-compressor` recipe below.
+### 2. Calibrate the language model and save the full checkpoint
 
-### 2. Recipe
+The [released AWQ settings](https://huggingface.co/openbmb/MiniCPM-o-5_5-AWQ/blob/a1b37521fc2b1d51a04392cca903d697b2373fae/recipe.yaml)
+mention four custom mapping groups without listing their patterns. This example uses one
+mapping within each routed expert, from `up_proj` to `down_proj`. It leaves the shared
+normalization and router alone and does not reproduce the release's post-export corrections.
+Use Method 1 for the published weights.
 
-The recipe targets only the routed MoE expert `nn.Linear` modules and keeps everything else in BF16:
+Pass a tokenized `Dataset` to `oneshot`. The text batches match `model.llm`, so the
+target names start at `model.layers`. Only the routed experts' three projections
+use W4A16. The preset already sets the group size to 128. The save hook on the outer
+model exports the multimodal weights and the compression configuration together.
+
+Save the following as `quantize_awq.py` in the working directory.
 
 ```python
+from pathlib import Path
+from shutil import copy2, copytree
+
+from datasets import Dataset, load_dataset
 from llmcompressor import oneshot
 from llmcompressor.modifiers.quantization import QuantizationModifier
+from llmcompressor.modifiers.transform.awq import AWQMapping, AWQModifier
+from llmcompressor.transformers.compression.compressed_tensors_utils import modify_save_pretrained
 from transformers import AutoModel, AutoTokenizer
-from datasets import load_dataset
 
-MODEL = "openbmb/MiniCPM-o-5_5"
-SAVE = "./MiniCPM-o-5_5-AWQ"
-
-# 30,720 routed-expert linears: 40 layers x 256 experts x (gate_proj, up_proj, down_proj)
-EXPERT_TARGETS = r"re:^llm\.model\.layers\.\d+\.mlp\.experts\.\d+\.(gate_proj|up_proj|down_proj)$"
-
-IGNORE = [
-    r"re:^llm\.lm_head.*",
-    r"re:^llm\.model\.embed_tokens.*",
-    r"re:^vpm\..*",
-    r"re:^vit_merger\..*",
-    r"re:^resampler\..*",
-    r"re:^apm\..*",
-    r"re:^audio_projection_layer\..*",
-    r"re:^audio_avg_pooler\..*",
-    r"re:^tts\..*",
-    r"re:^llm\.model\.layers\.\d+\.self_attn\..*",
-    r"re:^llm\.model\.layers\.\d+\.linear_attn\..*",
-    r"re:^llm\.model\.layers\.\d+\.mlp\.gate$",
-    r"re:^llm\.model\.layers\.\d+\.mlp\.shared_expert.*",
-]
+MODEL = Path("MiniCPM-o-5_5")
+SAVE = Path("MiniCPM-o-5_5-AWQ-custom")
+if SAVE.exists():
+    raise FileExistsError(SAVE)
 
 model = AutoModel.from_pretrained(MODEL, trust_remote_code=True, dtype="auto", device_map="auto")
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
+text_model = model.llm
+text_model.config.name_or_path = str(MODEL)
 
-# Calibration: tatsu-lab/alpaca formatted with the MiniCPM-o chat template
-# (system/user/assistant, add_generation_prompt=True), 32 samples x 256 tokens
+num_samples, max_length = 32, 256
 ds = load_dataset("tatsu-lab/alpaca", split="train")
-calib = [
+prompts = [
     tokenizer.apply_chat_template(
-        [{"role": "user", "content": x["instruction"]}],
-        tokenize=False, add_generation_prompt=True,
+        [{"role": "user", "content": row["instruction"]}],
+        tokenize=False,
+        add_generation_prompt=True,
     )
-    for x in ds.select(range(32))
+    for row in ds.select(range(num_samples))
+]
+calib = Dataset.from_dict(
+    tokenizer(prompts, add_special_tokens=False, truncation=True, max_length=max_length)
+)
+
+EXPERT = r"re:^model\.layers\.\d+\.mlp\.experts\.\d+\."
+targets = [EXPERT + r"(gate_proj|up_proj|down_proj)$"]
+recipe = [
+    AWQModifier(
+        mappings=[AWQMapping(EXPERT + "up_proj$", [EXPERT + "down_proj$"])],
+        duo_scaling="both",
+        n_grid=10,
+    ),
+    QuantizationModifier(targets=targets, scheme="W4A16"),
 ]
 
-recipe = QuantizationModifier(
-    targets="Linear",
-    scheme="W4A16",
-    group_size=128,
-    ignore=IGNORE,
-)
-# Use the llm-compressor AWQ mapping path (duo_scaling="both", n_grid=10),
-# scoped to llm.model.* routed experts.
 oneshot(
-    model=model,
+    model=text_model,
+    processor=tokenizer,
+    trust_remote_code_model=True,
     recipe=recipe,
     dataset=calib,
-    num_calibration_samples=32,
-    max_seq_length=256,
+    num_calibration_samples=num_samples,
+    max_seq_length=max_length,
 )
 
+modify_save_pretrained(model)
 model.save_pretrained(SAVE, save_compressed=True)
 tokenizer.save_pretrained(SAVE)
+for name in ("preprocessor_config.json", "special_tokens_map.json", "chat_template.jinja"):
+    copy2(MODEL / name, SAVE / name)
+copytree(MODEL / "assets", SAVE / "assets")
 ```
 
-> The exact recipe used for the released `-AWQ` checkpoint is shipped as `recipe.yaml` in that
-> repository (`method: AWQ`, `scheme: W4A16`, `format: pack-quantized`, `group_size: 128`,
-> `num_bits: 4`, `symmetric: true`).
+Run the script with the isolated import directory on `PYTHONPATH`.
+
+```bash
+PYTHONPATH="$PWD/.o55-imports" python quantize_awq.py
+```
 
 ### Recommended sampling parameters
 
