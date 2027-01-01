@@ -382,7 +382,7 @@ Demo 采用 gateway + worker + backend 架构，worker/gateway 是通用的 Pyth
 
 ### 方式一：Docker Compose（官方推荐）
 
-Demo 为 C++ 后端提供了 `docker-compose.cpp.yml`，一条命令启动 gateway + cpp-worker-backend。cpp-worker-backend 镜像会在容器内自动克隆并编译 `tc-mb/llama.cpp-omni`，无需本机预先构建。
+Demo 为 C++ 后端提供了 `docker-compose.cpp.yml`，一条命令启动 gateway + cpp-worker-backend。cpp-worker-backend 镜像会在容器内自动克隆并编译 `OpenBMB/llama.cpp-omni`，无需本机预先构建。
 
 ```bash
 git clone https://github.com/OpenBMB/MiniCPM-o-Demo.git
@@ -460,7 +460,7 @@ curl http://127.0.0.1:8006/health    # gateway: {"status":"healthy",...}
 
 ## 参考链接
 
-- llama.cpp-omni 仓库：<https://github.com/tc-mb/llama.cpp-omni>
+- llama.cpp-omni 仓库：<https://github.com/OpenBMB/llama.cpp-omni>
 - 模型（PyTorch）：<https://huggingface.co/openbmb/MiniCPM-o-4_5>
 - 模型（GGUF）：<https://huggingface.co/openbmb/MiniCPM-o-4_5-gguf> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-4_5-gguf>
 - 在线 Demo：<https://minicpmo45.modelbest.cn/>

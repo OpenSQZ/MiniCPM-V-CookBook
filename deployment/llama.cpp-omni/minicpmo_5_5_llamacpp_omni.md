@@ -12,7 +12,7 @@ Browser → MiniCPM-o 5.5 frontend (page + proxy) → gateway/worker (scheduling
 
 | Layer | Source | Default port |
 |---|---|---|
-| Engine | [llama.cpp-omni](https://github.com/tc-mb/llama.cpp-omni), built into `llama-omni-server` | 19095 |
+| Engine | [llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni), built into `llama-omni-server` | 19095 |
 | Gateway + worker | MiniCPM-o 5.5 web stack (`gateway.py` + `worker.py`) | 8066/8067, 22465 |
 | Frontend | [`OpenBMB/MiniCPM-o-Demo`](https://github.com/OpenBMB/MiniCPM-o-Demo), `o5.5` branch, `app/start.sh` | 9529 (configurable) |
 
@@ -29,7 +29,7 @@ Version alignment (verify before deploying; the repository's own declarations ta
 
 | Component | Current source / version |
 |---|---|
-| Engine | This repository (includes decode expert-cache reuse, duplex speech priority and KV surgery token thresholds — PRs [#207](https://github.com/tc-mb/llama.cpp-omni/pull/207), [#215](https://github.com/tc-mb/llama.cpp-omni/pull/215)) |
+| Engine | [OpenBMB/llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni) (includes decode expert-cache reuse, duplex speech priority and KV surgery token thresholds) |
 | Frontend | `MiniCPM-o-Demo` `o5.5` branch (includes the `--disable-fc` startup option) |
 | Weights | MiniCPM-o 5.5 GGUF release, layout in section 2 |
 
@@ -179,7 +179,7 @@ After starting a conversation in the browser, the engine log should show `create
 
 ## References
 
-- Engine: <https://github.com/tc-mb/llama.cpp-omni> (deployment notes: `docs/SKILL.md` / `docs/SKILL_cn.md`)
+- Engine: <https://github.com/OpenBMB/llama.cpp-omni> (deployment notes: `docs/SKILL.md` / `docs/SKILL_cn.md`)
 - Model (PyTorch): <https://huggingface.co/openbmb/MiniCPM-o-5_5> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5>
 - Model (GGUF): <https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5-gguf>
 - Frontend / Demo: <https://github.com/OpenBMB/MiniCPM-o-Demo> (`o5.5` branch)

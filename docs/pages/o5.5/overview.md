@@ -28,7 +28,7 @@
 | **SGLang** | Vision-language simplex (image / multi-image / sliced image → text), TP=2 | [#61203](https://github.com/sgl-project/sglang/pull/61203), [#62405](https://github.com/sgl-project/sglang/pull/62405) (open) | [SGLang](deployment/sglang.html) |
 | **SGLang-Omni** | Chat, `/v1/audio/speech`, realtime full-duplex, FC Omni Agent | [#5927](https://github.com/sgl-project/sglang-omni/pull/5927) (merged) | [SGLang-Omni](deployment/sglang-omni.html) |
 | **llama.cpp** | GGUF conversion + `llama-mtmd-cli` for **text + vision** | [#35686](https://github.com/ggml-org/llama.cpp/pull/35686) (merged) | [llama.cpp](deployment/llamacpp.html) |
-| **llama.cpp-omni** | Full-stack C++ realtime duplex (LLM + vision + audio + TTS + Token2Wav) on Apple Silicon | [#207](https://github.com/tc-mb/llama.cpp-omni/pull/207), [#215](https://github.com/tc-mb/llama.cpp-omni/pull/215) (merged) | [llama.cpp-omni](deployment/llama-cpp-omni.html) |
+| **llama.cpp-omni** | Full-stack C++ realtime duplex (LLM + vision + audio + TTS + Token2Wav) on Apple Silicon | [OpenBMB/llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni) (merged) | [llama.cpp-omni](deployment/llama-cpp-omni.html) |
 
 > [!NOTE]
 > As of the 2026-12-29 release, engine support has different scopes:

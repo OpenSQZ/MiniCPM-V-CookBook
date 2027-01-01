@@ -184,7 +184,7 @@ All variables have sensible defaults. Override as needed:
 |----------|---------|-------------|
 | `COOKBOOK_REPO` | `https://github.com/OpenSQZ/MiniCPM-V-CookBook.git` | WebRTC_Demo source repo |
 | `COOKBOOK_BRANCH` | `webrtc-demo` | Branch to checkout |
-| `LLAMACPP_REPO` | `https://github.com/tc-mb/llama.cpp-omni.git` | llama.cpp-omni repo |
+| `LLAMACPP_REPO` | `https://github.com/OpenBMB/llama.cpp-omni.git` | llama.cpp-omni repo |
 | `HF_MODEL_REPO` | `openbmb/MiniCPM-o-4_5-gguf` | HuggingFace model repo |
 
 ## Common Scenarios

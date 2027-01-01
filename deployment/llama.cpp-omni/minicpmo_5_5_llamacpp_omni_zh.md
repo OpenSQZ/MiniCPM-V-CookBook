@@ -12,7 +12,7 @@
 
 | 层 | 来源 | 默认端口 |
 |---|---|---|
-| 引擎 | [llama.cpp-omni](https://github.com/tc-mb/llama.cpp-omni)，编译为 `llama-omni-server` | 19095 |
+| 引擎 | [llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni)，编译为 `llama-omni-server` | 19095 |
 | Gateway + worker | MiniCPM-o 5.5 web 栈（`gateway.py` + `worker.py`） | 8066/8067、22465 |
 | 前端 | [`OpenBMB/MiniCPM-o-Demo`](https://github.com/OpenBMB/MiniCPM-o-Demo) 的 `o5.5` 分支，`app/start.sh` | 9529（可配置） |
 
@@ -29,7 +29,7 @@
 
 | 组件 | 当前来源 / 版本 |
 |---|---|
-| 引擎 | 本仓库（含解码专家缓存复用、双工语音优先级与 KV surgery token 阈值 —— PR [#207](https://github.com/tc-mb/llama.cpp-omni/pull/207)、[#215](https://github.com/tc-mb/llama.cpp-omni/pull/215)） |
+| 引擎 | [OpenBMB/llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni)（含解码专家缓存复用、双工语音优先级与 KV surgery token 阈值） |
 | 前端 | `MiniCPM-o-Demo` `o5.5` 分支（含 `--disable-fc` 启动参数） |
 | 权重 | MiniCPM-o 5.5 GGUF 发布包，布局见第 2 节 |
 
@@ -179,7 +179,7 @@ curl -s http://127.0.0.1:9529/           # 页面可加载
 
 ## 参考资料
 
-- 引擎：<https://github.com/tc-mb/llama.cpp-omni>（部署说明：`docs/SKILL.md` / `docs/SKILL_cn.md`）
+- 引擎：<https://github.com/OpenBMB/llama.cpp-omni>（部署说明：`docs/SKILL.md` / `docs/SKILL_cn.md`）
 - 模型（PyTorch）：<https://huggingface.co/openbmb/MiniCPM-o-5_5> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5>
 - 模型（GGUF）：<https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-5_5-gguf>
 - 前端 / Demo：<https://github.com/OpenBMB/MiniCPM-o-Demo>（`o5.5` 分支）

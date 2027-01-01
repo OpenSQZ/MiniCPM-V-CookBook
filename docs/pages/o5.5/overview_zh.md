@@ -28,7 +28,7 @@
 | **SGLang** | 视觉语言单工（单图 / 多图 / 切片图 → 文本），TP=2 | [#61203](https://github.com/sgl-project/sglang/pull/61203)、[#62405](https://github.com/sgl-project/sglang/pull/62405)（待合入） | [SGLang](deployment/sglang.html) |
 | **SGLang-Omni** | Chat、`/v1/audio/speech`、实时全双工、FC Omni Agent | [#5927](https://github.com/sgl-project/sglang-omni/pull/5927)（已合入） | [SGLang-Omni](deployment/sglang-omni.html) |
 | **llama.cpp** | GGUF 转换 + `llama-mtmd-cli`，支持**文本 + 视觉** | [#35686](https://github.com/ggml-org/llama.cpp/pull/35686)（已合入） | [llama.cpp](deployment/llamacpp.html) |
-| **llama.cpp-omni** | Apple Silicon 端侧 C++ 全栈实时双工（LLM + 视觉 + 音频 + TTS + Token2Wav） | [#207](https://github.com/tc-mb/llama.cpp-omni/pull/207)、[#215](https://github.com/tc-mb/llama.cpp-omni/pull/215)（已合入） | [llama.cpp-omni](deployment/llama-cpp-omni.html) |
+| **llama.cpp-omni** | Apple Silicon 端侧 C++ 全栈实时双工（LLM + 视觉 + 音频 + TTS + Token2Wav） | [OpenBMB/llama.cpp-omni](https://github.com/OpenBMB/llama.cpp-omni)（已合入） | [llama.cpp-omni](deployment/llama-cpp-omni.html) |
 
 > [!NOTE]
 > 截至 2026-12-29 发布，各引擎支持范围不同：
