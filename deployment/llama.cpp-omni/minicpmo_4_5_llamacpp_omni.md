@@ -382,7 +382,7 @@ Browser ⇄ gateway.py (HTTPS, :8006) ⇄ worker.py (:22400) ⇄ llama-omni-serv
 
 ### Option 1: Docker Compose (officially recommended)
 
-The Demo provides `docker-compose.cpp.yml` for the C++ backend, which starts gateway + cpp-worker-backend with a single command. The cpp-worker-backend image automatically clones and compiles `tc-mb/llama.cpp-omni` inside the container, so no local build is required.
+The Demo provides `docker-compose.cpp.yml` for the C++ backend, which starts gateway + cpp-worker-backend with a single command. The cpp-worker-backend image automatically clones and compiles `OpenBMB/llama.cpp-omni` inside the container, so no local build is required.
 
 ```bash
 git clone https://github.com/OpenBMB/MiniCPM-o-Demo.git
@@ -461,7 +461,7 @@ For more details see the Demo repository's `README.md` / `README_zh.md` (`main` 
 
 ## References
 
-- llama.cpp-omni repository: <https://github.com/tc-mb/llama.cpp-omni>
+- llama.cpp-omni repository: <https://github.com/OpenBMB/llama.cpp-omni>
 - Model (PyTorch): <https://huggingface.co/openbmb/MiniCPM-o-4_5>
 - Model (GGUF): <https://huggingface.co/openbmb/MiniCPM-o-4_5-gguf> · <https://modelscope.cn/models/OpenBMB/MiniCPM-o-4_5-gguf>
 - Online Demo: <https://minicpmo45.modelbest.cn/>

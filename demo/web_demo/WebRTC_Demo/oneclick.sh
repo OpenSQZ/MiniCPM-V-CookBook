@@ -103,7 +103,7 @@ LIVEKIT_API_SECRET="secretsecretsecretsecretsecretsecret"
 COOKBOOK_REPO="${COOKBOOK_REPO:-https://github.com/OpenSQZ/MiniCPM-V-CookBook.git}"
 COOKBOOK_BRANCH="${COOKBOOK_BRANCH:-main}"
 # llama.cpp-omni Git repository
-LLAMACPP_REPO="${LLAMACPP_REPO:-https://github.com/tc-mb/llama.cpp-omni.git}"
+LLAMACPP_REPO="${LLAMACPP_REPO:-https://github.com/OpenBMB/llama.cpp-omni.git}"
 # HuggingFace model repository (GGUF format)
 HF_MODEL_REPO="${HF_MODEL_REPO:-openbmb/MiniCPM-o-4_5-gguf}"
 # HuggingFace mirror (for faster downloads in China; leave empty for official huggingface.co)
